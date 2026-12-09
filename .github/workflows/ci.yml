@@ -1,0 +1,14 @@
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Dependencies
+        run: pacman -Syu --noconfirm --needed git python python-gobject jq lua shellcheck
+      - uses: actions/checkout@v4
+      - name: Tests
+        run: tests/run.sh
