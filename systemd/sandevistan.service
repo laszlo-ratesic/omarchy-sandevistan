@@ -1,0 +1,18 @@
+[Unit]
+Description=SANDEVISTAN / STEALTH mode daemon (AC power, resume, monitor hotplug)
+Documentation=file://%h/.local/share/sandevistan/README.md
+PartOf=graphical-session.target
+After=graphical-session.target upower.service power-profiles-daemon.service
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/sdvd
+Restart=on-failure
+RestartSec=3
+Environment=PATH=%h/.local/bin:/usr/share/omarchy/bin:/usr/local/bin:/usr/bin
+# Unprivileged and quiet: no extra rights, low CPU priority.
+Nice=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "sandevistan.core",
+  "name": "Sandevistan",
+  "version": "0.1.0",
+  "author": "Sandevistan contributors",
+  "description": "SANDEVISTAN / STEALTH dual-mode system: the cinematic transition overlay and the bar indicator. Driven by sdvctl.",
+  "kinds": ["service", "bar-widget"],
+  "keepLoaded": true,
+  "entryPoints": { "service": "Service.qml", "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "Sandevistan",
+    "description": "Current mode (Sandevistan or Stealth). Click to switch, middle-click for auto, right-click for telemetry.",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

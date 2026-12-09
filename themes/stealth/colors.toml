@@ -1,0 +1,37 @@
+# Stealth — 光学迷彩 // 沈黙 // 潜伏
+# The covert counterpart to Sandevistan: same city, lights out.
+# Graphite surfaces, one cold steel-cyan accent, every hue bled of saturation.
+mode = "dark"
+
+accent = "#6fa3b0"          # cold steel cyan: the only light left on
+selection = "#18232a"
+muted = "#2b343d"
+
+splash_accent = "#6fa3b0"
+splash_foreground = "#c4ccd4"
+
+background = "#0a0d10"
+dark_background = "#07090b"
+darker_background = "#030405"
+lighter_background = "#12171c"
+
+foreground = "#b4bec8"
+dark_foreground = "#5d6874"
+light_foreground = "#c8d1da"
+bright_foreground = "#e1e7ed"
+
+red = "#b85c62"
+yellow = "#c2a46a"
+orange = "#c07f55"
+green = "#72a58c"
+cyan = "#6fa3b0"
+blue = "#6d89ad"
+magenta = "#957ba6"
+brown = "#6b5443"
+
+bright_red = "#d07a80"
+bright_yellow = "#d6bd88"
+bright_green = "#8fc0a7"
+bright_cyan = "#8fc1cc"
+bright_blue = "#8ca6c8"
+bright_magenta = "#b09ac0"

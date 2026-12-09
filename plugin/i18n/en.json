@@ -1,0 +1,15 @@
+{
+  "mode.sandevistan": "Sandevistan: unleashed",
+  "mode.stealth": "Stealth: dark and efficient",
+  "policy.auto": "Auto: follows AC power",
+  "policy.overridden": "Auto: held until the power source changes",
+  "policy.manual": "Manual",
+  "tooltip.hint": "Click to switch · middle-click auto · right-click details",
+  "row.panel": "Panel",
+  "row.profile": "Profile",
+  "row.power": "Power",
+  "action.stealth": "Go dark",
+  "action.sandevistan": "Engage",
+  "action.autoOn": "Auto on",
+  "action.autoOff": "Auto off"
+}

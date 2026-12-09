@@ -1,0 +1,552 @@
+"""sdvctl: switch, query and configure SANDEVISTAN / STEALTH."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from . import core
+from .core import MODES
+
+SHARE = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "sandevistan"
+
+C = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+ORANGE = "\033[38;2;255;77;0m" if C else ""
+CYAN = "\033[38;2;0;229;255m" if C else ""
+STEEL = "\033[38;2;111;163;176m" if C else ""
+DIM = "\033[2m" if C else ""
+RED = "\033[38;2;255;92;92m" if C else ""
+BOLD = "\033[1m" if C else ""
+R = "\033[0m" if C else ""
+
+# How long an automatic switch waits for a running one, instead of being lost.
+AUTO_WAIT = 20.0
+
+
+def tint(mode: str) -> str:
+    return ORANGE if mode == "sandevistan" else STEEL
+
+
+def name(cfg: dict, mode: str) -> str:
+    return cfg[mode]["name"]
+
+
+# ---------------------------------------------------------------------------
+
+def cmd_status(a) -> int:
+    st = core.load_state()
+    cfg = core.load_config()
+    t = core.telemetry(cfg["general"]["display"])
+    auto = cfg["general"]["auto"]
+    info = {
+        "mode": st["mode"],
+        "name": name(cfg, st["mode"]),
+        "auto": auto,
+        "override": bool(st.get("override")),
+        "auto_target": core.auto_target(),
+        "source": st.get("source"),
+        "since": st.get("since"),
+        "last": st.get("last"),
+        "telemetry": t,
+        "version": core.VERSION,
+    }
+    if a.json:
+        print(json.dumps(info, indent=2))
+        return 0
+    if a.short:
+        print(st["mode"])
+        return 0
+    m = st["mode"]
+    policy = "manual"
+    if auto:
+        policy = "auto (overridden until the power source changes)" if st.get("override") else "auto (follows AC power)"
+    print(f"{tint(m)}{BOLD}{name(cfg, m)}{R}  {DIM}{policy}{R}")
+    p = t.get("panel")
+    g = t.get("gpu")
+    rows = [
+        ("panel", f"{p['name']} {p['width']}×{p['height']} @ {p['hz']:g} Hz ×{p['scale']:g}" if p else "no managed display active"),
+        ("profile", t["profile"]),
+        ("dGPU", f"{g['name']} · {g['state']} {g['runtime']} · policy {g['control']} · RTD3 {g['rtd3']}" if g else "none (no hybrid graphics)"),
+        ("theme", t.get("theme") or "?"),
+        ("cpu", core.fmt_cpu(t) + (f" · fan {t['fan_rpm']} rpm" if t.get("fan_rpm") is not None else "")),
+        ("power", core.fmt_draw(t)),
+    ]
+    for k, v in rows:
+        print(f"  {DIM}{k:<8}{R} {v}")
+    last = st.get("last")
+    if last and not last.get("ok"):
+        print(f"  {RED}last switch degraded:{R} " + "; ".join(last.get("failures", [])))
+    holders = core.gpu_holders(core.find_gpu())
+    if holders:
+        print(f"  {DIM}dGPU in use by{R} " + ", ".join(f"{h['name']} ({h['pid']})" for h in holders))
+    return 0
+
+
+def _apply_locked(target: str, a, source: str, cfg: dict, st: dict) -> int:
+    """Switch to target. The caller holds the lock and passes state read
+    inside it, so nothing written concurrently is lost."""
+    if st["mode"] == target and not getattr(a, "force", False):
+        if not getattr(a, "quiet", False):
+            print(f"already {name(cfg, target)}")
+        # A manual pick of what auto would choose anyway clears the override.
+        if source == "manual" and cfg["general"]["auto"] and target == core.auto_target() and st.get("override"):
+            st["override"] = False
+            core.save_state(st, cfg)
+        return 0
+    auto = cfg["general"]["auto"]
+    if source == "manual" and getattr(a, "hold", False) and auto:
+        core.set_config_value("general", "auto", False)
+        cfg["general"]["auto"] = auto = False
+    st["override"] = bool(source == "manual" and auto and target != core.auto_target())
+    requested = False if getattr(a, "no_anim", False) else (True if getattr(a, "anim", False) else None)
+    animate = core.should_animate(cfg, source, requested)
+    res = core.apply(target, animate=animate, source=source, cfg=cfg, state=st)
+    if not getattr(a, "quiet", False):
+        _print_result(res, cfg)
+    return 0 if res.ok else 1
+
+
+def _switch(target: str, a, source: str = "manual", wait: float = 0) -> int:
+    try:
+        with core.Lock(wait=wait):
+            cfg = core.load_config()
+            return _apply_locked(target, a, source, cfg, core.load_state())
+    except core.Busy as e:
+        print(f"busy: {e}", file=sys.stderr)
+        return 75
+
+
+def _print_result(res, cfg) -> None:
+    head = f"{tint(res.mode)}{BOLD}{name(cfg, res.mode)}{R} in {res.elapsed:.2f}s" + (" (animated)" if res.animated else "")
+    print(head)
+    for k, v in res.steps.items():
+        mark = f"{CYAN}✓{R}" if v["ok"] else f"{RED}✕{R}"
+        print(f"  {mark} {k:<10} {DIM}{v['msg']}{R}")
+
+
+def cmd_set(a) -> int:
+    return _switch(a.mode, a)
+
+
+def cmd_toggle(a) -> int:
+    # Decide inside the lock: a toggle pressed during a switch is dropped,
+    # never inverted against stale state.
+    try:
+        with core.Lock():
+            cfg = core.load_config()
+            st = core.load_state()
+            target = "stealth" if st["mode"] == "sandevistan" else "sandevistan"
+            return _apply_locked(target, a, "manual", cfg, st)
+    except core.Busy as e:
+        print(f"busy: {e}", file=sys.stderr)
+        return 75
+
+
+def cmd_auto(a) -> int:
+    if a.action == "status":
+        cfg = core.load_config()
+        st = core.load_state()
+        cur = cfg["general"]["auto"]
+        print(("on" if cur else "off") + (" (overridden)" if cur and st.get("override") else ""))
+        return 0
+    try:
+        with core.Lock(wait=AUTO_WAIT):
+            cfg = core.load_config()
+            new = {"on": True, "off": False, "toggle": not cfg["general"]["auto"]}[a.action]
+            core.set_config_value("general", "auto", new)
+            cfg["general"]["auto"] = new
+            st = core.load_state()
+            st["override"] = False
+            core.save_state(st, cfg)
+            hot, cold = name(cfg, "sandevistan"), name(cfg, "stealth")
+            core.notify("Automatic switching " + ("on" if new else "off"),
+                        f"Plugged in → {hot}, battery → {cold}." if new else "The mode stays where you put it.")
+            print("auto " + ("on" if new else "off"))
+            if new:
+                target = core.auto_target()
+                if target != st["mode"]:
+                    a.force = a.hold = False
+                    return _apply_locked(target, a, "auto", cfg, st)
+            return 0
+    except core.Busy as e:
+        print(f"busy: {e}", file=sys.stderr)
+        return 75
+
+
+def cmd_power_changed(a) -> int:
+    """Called by sdvd when the power source changes or the machine resumes.
+    Waits for a running switch instead of losing the event."""
+    try:
+        with core.Lock(wait=AUTO_WAIT):
+            cfg = core.load_config()
+            st = core.load_state()
+            if cfg["general"]["auto"]:
+                st["override"] = False
+                target = core.auto_target()
+                if target != st["mode"]:
+                    a.force = a.hold = False
+                    return _apply_locked(target, a, "auto", cfg, st)
+                core.save_state(st, cfg)
+            # Same mode, or manual: Omarchy re-applied its per-source power
+            # profile, so put this mode's back.
+            return _sync_locked(a, cfg, st)
+    except core.Busy:
+        core.log("power-changed: still busy after waiting; giving up")
+        return 75
+
+
+def _sync_locked(a, cfg: dict, st: dict, boot: bool = False) -> int:
+    m = cfg[st["mode"]]
+    g = cfg["general"]
+    core.save_state(st, cfg)          # make sure the mode and look files exist
+    steps = {}
+    for key, fn, arg in (("profile", core.set_profile, (m["profile"],)),
+                         ("gpu", core.set_gpu, (m["gpu"],)),
+                         ("refresh", core.set_refresh, (m["refresh"], g["display"])),
+                         ("wallpaper", core.set_wallpaper_motion, (bool(m["wallpaper_motion"]),))):
+        try:
+            steps[key] = fn(*arg)[:2]
+        except Exception as e:  # noqa: BLE001
+            steps[key] = (False, f"internal error: {e!r}")
+    if boot and m.get("theme") and core.current_theme() != m["theme"]:
+        steps["theme"] = core.set_theme(m["theme"])[:2]
+    bad = {k: v for k, v in steps.items() if not v[0]}
+    core.log(f"sync {st['mode']}: " + ", ".join(f"{k}={'ok' if v[0] else 'FAIL ' + v[1]}" for k, v in steps.items()))
+    if not getattr(a, "quiet", False):
+        for k, (ok, msg) in steps.items():
+            print(f"  {'✓' if ok else '✕'} {k:<10} {msg}")
+    return 1 if bad else 0
+
+
+def cmd_sync(a) -> int:
+    """Re-assert the current mode without a transition (login, hotplug)."""
+    try:
+        with core.Lock(wait=getattr(a, "wait", 0) or 0):
+            cfg = core.load_config()
+            st = core.load_state()
+            if getattr(a, "boot", False):
+                # An override lasts until the power source changes; a reboot
+                # counts as one.
+                st["override"] = False
+                if cfg["general"]["auto"]:
+                    target = core.auto_target()
+                    if target != st["mode"]:
+                        res = core.apply(target, animate=False, source="boot", cfg=cfg, state=st)
+                        if not a.quiet:
+                            _print_result(res, cfg)
+                        return 0 if res.ok else 1
+            return _sync_locked(a, cfg, st, boot=getattr(a, "boot", False))
+    except core.Busy:
+        return 0  # a switch is running; it will leave things right
+
+
+def cmd_telemetry(a) -> int:
+    t = core.telemetry(core.load_config()["general"]["display"])
+    if a.json:
+        print(json.dumps(t))
+        return 0
+    g = t.get("gpu") or {}
+    p = t.get("panel") or {}
+    print(f"panel {p.get('hz', '-')} Hz | profile {t['profile']} | cpu {core.fmt_cpu(t)} | "
+          f"dGPU {g.get('state', '-')} {g.get('runtime', '-')} ({g.get('control', '-')}) | {core.fmt_draw(t)}")
+    return 0
+
+
+def _all_keys() -> str:
+    return ", ".join(f"{s}.{k}" for s, d in core.DEFAULT_CONFIG.items() for k in d)
+
+
+def cmd_config(a) -> int:
+    if a.action == "path":
+        print(core.CONFIG_FILE)
+        return 0
+    if a.action == "check":
+        _, warnings = core.load_config_checked()
+        for w in warnings:
+            print(f"{ORANGE}!{R} {w}")
+        print("config ok" if not warnings else f"{len(warnings)} problem(s); invalid values fall back to defaults")
+        return 0 if not warnings else 1
+    if a.action == "reset":
+        if core.CONFIG_FILE.exists():
+            bak = core.CONFIG_FILE.with_name(f"config.toml.{time.strftime('%Y%m%d-%H%M%S')}.bak")
+            shutil.copy2(core.CONFIG_FILE, bak)
+            print(f"previous config saved as {bak}")
+        core.save_config(core.DEFAULT_CONFIG)
+        print("config reset to defaults")
+        return 0
+    if a.action in (None, "show", "edit"):
+        if not core.CONFIG_FILE.exists():
+            core.save_config(core.load_config())
+        if a.action == "edit":
+            editor = shlex.split(os.environ.get("VISUAL") or os.environ.get("EDITOR") or "nano")
+            rc = subprocess.call([*editor, str(core.CONFIG_FILE)])
+            _, warnings = core.load_config_checked()
+            for w in warnings:
+                print(f"{ORANGE}!{R} {w}")
+            return rc
+        print(core.CONFIG_FILE.read_text().rstrip())
+        return 0
+    if not a.key or "." not in a.key:
+        print("key must be section.name, e.g. stealth.refresh", file=sys.stderr)
+        return 2
+    sec, key = a.key.split(".", 1)
+    if sec not in core.DEFAULT_CONFIG or key not in core.DEFAULT_CONFIG[sec]:
+        print(f"unknown key {a.key}. Known: {_all_keys()}", file=sys.stderr)
+        return 2
+    if a.action == "get":
+        print(core.load_config()[sec][key])
+        return 0
+    if a.value is None:
+        print("missing value", file=sys.stderr)
+        return 2
+    val = core.parse_value(a.value)
+    if isinstance(core.DEFAULT_CONFIG[sec][key], str) and not isinstance(val, str) and key not in ("refresh", "brightness"):
+        val = a.value
+    check, allowed = core.schema_for(sec)[key]
+    if not check(val):
+        print(f"{a.key} must be {allowed}", file=sys.stderr)
+        return 2
+    core.set_config_value(sec, key, val)
+    print(f"{a.key} = {val!r}" if isinstance(val, str) else f"{a.key} = {val}")
+    return 0
+
+
+def cmd_preview(a) -> int:
+    """Play a transition without changing anything."""
+    if not core.overlay_available():
+        print("the transition overlay isn't loaded in the Omarchy shell (sdvctl doctor)", file=sys.stderr)
+        return 1
+    try:
+        with core.Lock():
+            cfg = core.load_config()
+            t = core.telemetry(cfg["general"]["display"])
+            payload = core.overlay_payload(t, a.mode, cfg)
+            payload["display"] = "PREVIEW  //  NOTHING CHANGES"
+            payload["rows"] = core._rows(t, a.mode, cfg)
+            for r in payload["rows"]:
+                r["to"] = "preview"
+            core.shell_call("sandevistan", "begin", a.mode, json.dumps(payload))
+            core._wait_phase("covered", 4)
+            time.sleep(0.6)
+            after = core.telemetry(cfg["general"]["display"])
+            core.shell_call("sandevistan", "reveal", json.dumps({"rows": {
+                "hz": {"value": f"{(after.get('panel') or {}).get('hz', 0):g} Hz (unchanged)"},
+                "profile": {"value": after["profile"] + " (unchanged)"},
+                "cpu": {"value": core.fmt_cpu(after)}, "draw": {"value": core.fmt_draw(after)}}}))
+    except core.Busy as e:
+        print(f"busy: {e}", file=sys.stderr)
+        return 75
+    return 0
+
+
+def cmd_recover(a) -> int:
+    """Drop any overlay and put the machine back into a consistent state."""
+    core.shell_call("sandevistan", "abort", timeout=1)
+    try:
+        with core.Lock(wait=5):
+            st = core.load_state()
+            mode = a.mode or st["mode"]
+            cfg = core.load_config()
+            print(f"recovering into {name(cfg, mode)}")
+            res = core.apply(mode, animate=False, source="recover", cfg=cfg, state=st)
+    except core.Busy:
+        print("a switch is still running after 5s; if it's hung, stop it (pgrep -af sdvctl) and rerun", file=sys.stderr)
+        return 75
+    _print_result(res, cfg)
+    return 0 if res.ok else 1
+
+
+def _check(ok, label, detail="", warn=False) -> bool:
+    mark = f"{CYAN}✓{R}" if ok else (f"{ORANGE}!{R}" if warn else f"{RED}✕{R}")
+    print(f"  {mark} {label}" + (f"  {DIM}{detail}{R}" if detail else ""))
+    return ok or warn
+
+
+def cmd_doctor(a) -> int:
+    """Hard failures (✕) break the experience; warnings (!) only disable a
+    feature, and the rest keeps working."""
+    ok = True
+    cfg, warnings = core.load_config_checked()
+    print(f"{BOLD}SANDEVISTAN / STEALTH {core.VERSION} doctor{R}")
+
+    print(f"{DIM}integration{R}")
+    ok &= _check(core.overlay_available(), "transition overlay in the shell",
+                 "" if core.overlay_available() else f"plugin {core.PLUGIN_ID} not loaded: omarchy plugin enable {core.PLUGIN_ID}")
+    rc, out = core.run(["systemctl", "--user", "is-active", "sandevistan.service"])
+    ok &= _check(out == "active", "sdvd daemon", out)
+    hypr = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "hypr"
+    hl = (hypr / "hyprland.lua").read_text() if (hypr / "hyprland.lua").exists() else ""
+    ok &= _check((hypr / "sandevistan-mode.lua").exists() and "sandevistan-mode.lua" in hl, "Hyprland look module")
+    rc, out = core.run(["hyprctl", "configerrors"])
+    ok &= _check(not out.strip() or out.strip().lower() == "no errors", "Hyprland config clean", out.strip()[:120])
+    ok &= _check(not warnings, "config valid", "; ".join(warnings)[:160] + (" (sdvctl config check)" if warnings else ""), warn=True)
+
+    print(f"{DIM}capabilities (a missing one only disables that feature){R}")
+    mons = core.target_monitors(cfg["general"]["display"])
+    if mons:
+        for mon in mons:
+            rates = sorted({float(m.split('@')[1][:-2]) for m in mon.get("availableModes", [])
+                            if m.startswith(f"{mon['width']}x{mon['height']}@")})
+            _check(len(rates) > 1, f"display {mon['name']}", "rates: " + ", ".join(f"{r:g}" for r in rates) + " Hz"
+                   + ("" if len(rates) > 1 else " (single rate: refresh switching does nothing)"), warn=True)
+    else:
+        _check(False, "managed display", f"none active for display = {cfg['general']['display']!r} (desktop or clamshell?)", warn=True)
+    offered = core.available_profiles()
+    _check(offered is not None, "power profiles", " ".join(offered) if offered else "power-profiles-daemon not running", warn=True)
+    if core.has_battery():
+        _check(core.on_ac() is not None, "power source", "AC" if core.on_ac() else "battery")
+    else:
+        _check(False, "battery", "none: automatic switching keeps the machine in its AC mode", warn=True)
+    gpu = core.find_gpu()
+    if gpu:
+        _check(True, f"hybrid graphics: {gpu.name}", f"{gpu.address} · {gpu.describe()} · control={gpu.control()}")
+        if gpu.nvidia:
+            rtd3 = gpu.rtd3()
+            _check(rtd3.lower().startswith("enabled"), "runtime D3", rtd3 + ("" if rtd3.lower().startswith("enabled")
+                   else "  → sdvctl setup-gpu, then reboot"), warn=True)
+        _check(gpu.writable(), "dGPU power policy switchable", "" if gpu.writable() else "→ sdvctl setup-gpu", warn=True)
+        holders = core.gpu_holders(gpu)
+        _check(not holders, "dGPU free of app workloads", ", ".join(f"{h['name']}({h['pid']})" for h in holders), warn=True)
+    else:
+        _check(True, "no hybrid-graphics dGPU", "GPU steps are skipped")
+    for mode in MODES:
+        th = cfg[mode]["theme"]
+        if th:
+            _check(core.theme_exists(th), f"{name(cfg, mode)} theme {th!r}",
+                   "" if core.theme_exists(th) else "not installed: the theme is left alone", warn=True)
+    for tool, what in (("pw-play", "sound"), ("brightnessctl", "brightness"), ("owe", "wallpaper motion")):
+        _check(shutil.which(tool) is not None, f"{tool}", f"for {what}" + ("" if shutil.which(tool) else ": not installed, skipped"), warn=True)
+    print(f"  {DIM}log: {core.LOG_FILE}{R}")
+    return 0 if ok else 1
+
+
+def _privileged(script: str, what: str) -> int:
+    """Run one of the root scripts, from a terminal only, after showing it.
+    The script is copied to a root-owned temporary file and that copy runs,
+    so what you read is what executes."""
+    path = SHARE / "system" / script
+    if not path.exists():
+        print(f"missing {path}", file=sys.stderr)
+        return 1
+    if not sys.stdin.isatty():
+        print(f"run this from a terminal: sdvctl {what}", file=sys.stderr)
+        return 1
+    body = path.read_text()
+    print(f"{DIM}── {path} ──{R}\n{body}{DIM}──{R}")
+    try:
+        answer = input(f"Run this as root with sudo? [y/N] ")
+    except EOFError:
+        answer = ""
+    if answer.strip().lower() not in ("y", "yes"):
+        print("cancelled")
+        return 1
+    # Hand root the reviewed bytes on stdin: the file can't change underneath.
+    return subprocess.run(["sudo", "bash", "-s"], input=body, text=True).returncode
+
+
+def cmd_setup_gpu(a) -> int:
+    gpu = core.find_gpu()
+    if not gpu:
+        print("No hybrid-graphics discrete GPU found: nothing to set up. "
+              "(A GPU that drives the displays is never managed.)")
+        return 0
+    if not gpu.nvidia:
+        print(f"{gpu.name}: this driver already does runtime power management by itself; the setup only\n"
+              "adds permission to switch the policy. This path is untested on non-NVIDIA GPUs.")
+    print("Installs a udev rule (dGPU runtime PM by default; the wheel group may switch its policy)\n"
+          "and, for NVIDIA, NVreg_DynamicPowerManagement=0x02, then rebuilds boot images. No services.\n"
+          "Undo with `sdvctl remove-gpu`.\n")
+    return _privileged("setup-gpu.sh", "setup-gpu")
+
+
+def cmd_remove_gpu(a) -> int:
+    return _privileged("remove-gpu.sh", "remove-gpu")
+
+
+def cmd_version(a) -> int:
+    print(f"sandevistan {core.VERSION}")
+    return 0
+
+
+def main(argv=None) -> int:
+    # Terminated mid-switch (daemon stop, logout): unwind through apply's
+    # `finally`, so the overlay is revealed and the result is recorded.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+
+    ap = argparse.ArgumentParser(prog="sdvctl", description="SANDEVISTAN / STEALTH mode control")
+    ap.add_argument("--version", action="version", version=f"sandevistan {core.VERSION}")
+    sub = ap.add_subparsers(dest="cmd")
+
+    p = sub.add_parser("status", help="current mode, policy and live telemetry")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--short", action="store_true", help="print only the mode")
+    p.set_defaults(fn=cmd_status)
+
+    for nm, fn, hlp in (("set", cmd_set, "switch to a mode"), ("toggle", cmd_toggle, "switch to the other mode")):
+        p = sub.add_parser(nm, help=hlp)
+        if nm == "set":
+            p.add_argument("mode", choices=MODES)
+        p.add_argument("--no-anim", action="store_true", help="skip the transition")
+        p.add_argument("--anim", action="store_true", help="play the transition even if disabled in config")
+        p.add_argument("--hold", action="store_true", help="also turn automatic switching off")
+        p.add_argument("--force", action="store_true", help="re-apply even if already in that mode")
+        p.add_argument("--quiet", "-q", action="store_true")
+        p.set_defaults(fn=fn)
+
+    p = sub.add_parser("auto", help="automatic switching on AC power changes")
+    p.add_argument("action", nargs="?", default="status", choices=("on", "off", "toggle", "status"))
+    p.add_argument("--no-anim", action="store_true")
+    p.add_argument("--quiet", "-q", action="store_true")
+    p.set_defaults(fn=cmd_auto)
+
+    p = sub.add_parser("sync", help="re-assert the current mode silently (login/hotplug)")
+    p.add_argument("--boot", action="store_true", help="also follow AC, clear overrides and fix the theme")
+    p.add_argument("--quiet", "-q", action="store_true")
+    p.add_argument("--wait", type=float, default=0)
+    p.set_defaults(fn=cmd_sync)
+
+    p = sub.add_parser("power-changed", help=argparse.SUPPRESS)
+    p.add_argument("--no-anim", action="store_true")
+    p.add_argument("--quiet", "-q", action="store_true", default=True)
+    p.set_defaults(fn=cmd_power_changed)
+
+    p = sub.add_parser("telemetry", help="one line (or --json) of measured system state")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_telemetry)
+
+    p = sub.add_parser("config", help="show | path | check | edit | reset | get KEY | set KEY VALUE")
+    p.add_argument("action", nargs="?", choices=("show", "path", "check", "edit", "reset", "get", "set"))
+    p.add_argument("key", nargs="?")
+    p.add_argument("value", nargs="?")
+    p.set_defaults(fn=cmd_config)
+
+    p = sub.add_parser("preview", help="play a transition without changing anything")
+    p.add_argument("mode", choices=MODES)
+    p.set_defaults(fn=cmd_preview)
+
+    p = sub.add_parser("recover", help="drop any overlay and re-apply a mode cleanly")
+    p.add_argument("mode", nargs="?", choices=MODES)
+    p.set_defaults(fn=cmd_recover)
+
+    p = sub.add_parser("doctor", help="check capabilities and integration")
+    p.set_defaults(fn=cmd_doctor)
+
+    p = sub.add_parser("setup-gpu", help="one-time privileged setup for hybrid-graphics dGPU power management")
+    p.set_defaults(fn=cmd_setup_gpu)
+    p = sub.add_parser("remove-gpu", help="undo setup-gpu")
+    p.set_defaults(fn=cmd_remove_gpu)
+    p = sub.add_parser("version", help="print the version")
+    p.set_defaults(fn=cmd_version)
+
+    a = ap.parse_args(argv)
+    if not getattr(a, "fn", None):
+        a = ap.parse_args(["status"])
+    return a.fn(a)

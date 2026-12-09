@@ -1,0 +1,6 @@
+#!/usr/bin/env python3
+# SANDEVISTAN / STEALTH: mode control CLI
+import os, sys
+sys.path.insert(0, os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "sandevistan", "lib"))
+from sdv.cli import main
+sys.exit(main())

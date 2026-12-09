@@ -1,0 +1,6 @@
+#!/usr/bin/env python3
+# SANDEVISTAN / STEALTH: event daemon (run by sandevistan.service)
+import os, sys
+sys.path.insert(0, os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "sandevistan", "lib"))
+from sdv.daemon import main
+sys.exit(main())
