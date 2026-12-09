@@ -51,6 +51,13 @@ Sandevistan set also carries the HUD mark and is animated.
 CC0 and public domain. It deliberately contains no share-alike material, and is
 credited by the photographs listed above.
 
+### Demo media
+
+`docs/demo.webp` (the README loop) and `docs/demo-poster.jpg` (its still fallback) are
+taken from the launch film: a screen capture of SANDEVISTAN itself, on the `2-neon-rain`
+and `1-fog-towers` wallpapers (both CC0), with titles set in JetBrains Mono and Noto Sans
+JP (SIL OFL 1.1). They contain no attribution-bound or share-alike material.
+
 ### Obligations, in short
 
 - **CC BY:** credit the author, link the license, and say that the work was changed.

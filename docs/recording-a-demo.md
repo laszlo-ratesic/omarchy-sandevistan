@@ -1,5 +1,8 @@
 # Recording the demo
 
+> The README's current demo (`docs/demo.webp`, `docs/demo-poster.jpg`) comes from the
+> v0.1.0 launch film. Use this procedure to record a replacement.
+
 The demo shows exactly what a new user gets: a fresh install, the two bundled
 signature themes and the default configuration. No personal theme, config,
 wallpaper or file appears in it. Record it in the throwaway account from

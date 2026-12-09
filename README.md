@@ -19,14 +19,16 @@
   <a href="#uninstall">Uninstall</a>
 </p>
 
-<!--
-  DEMO: replace this comment with the reviewed recording, following
-  docs/recording-a-demo.md step 5:
-  <p align="center">
-    <a href="VIDEO_URL"><img src="docs/demo.webp" alt="SANDEVISTAN switching to STEALTH and back" width="100%"></a><br>
-    <sub>▶ Click for the full video with sound.</sub>
-  </p>
--->
+<p align="center">
+  <a href="https://github.com/laszlo-ratesic/omarchy-sandevistan/releases/tag/v0.1.0">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/demo-poster.jpg">
+      <img src="docs/demo.webp" alt="SANDEVISTAN: one keystroke turns a quiet grey desktop into a neon one under a time-dilation shockwave; pulling the power cable sends it back to STEALTH." width="100%">
+    </picture>
+  </a><br>
+  <sub>▶ <a href="https://github.com/laszlo-ratesic/omarchy-sandevistan/releases/tag/v0.1.0">Watch the 30-second launch film with sound</a> (attached to the v0.1.0 release) ·
+  real-time capture, unedited transitions · contains rapid full-screen motion and a brief flash</sub>
+</p>
 
 ---
 
