@@ -7,7 +7,13 @@ bash -n install.sh uninstall.sh system/*.sh tools/*.sh tests/*.sh
 python3 -m py_compile lib/sdv/*.py tools/*.py bin/sdvctl bin/sdvd
 for f in plugin/manifest.json plugin/i18n/*.json tools/backgrounds/*.json; do jq -e . "$f" >/dev/null; done
 if command -v luac >/dev/null; then luac -p hypr/sandevistan-mode.lua; fi
-if command -v shellcheck >/dev/null; then shellcheck -S warning install.sh uninstall.sh system/*.sh tests/*.sh tools/*.sh; fi
+if command -v shellcheck >/dev/null; then
+  shellcheck -S warning install.sh uninstall.sh system/*.sh tests/*.sh tools/*.sh
+elif [[ -n ${CI:-} ]]; then
+  echo "shellcheck is required in CI" >&2; exit 1
+else
+  echo "   (shellcheck not installed: skipped; CI runs it)"
+fi
 echo "== privacy: no personal paths or identifiers in tracked files"
 if git rev-parse --git-dir >/dev/null 2>&1; then
   mapfile -t files < <(git ls-files)

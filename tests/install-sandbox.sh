@@ -59,6 +59,22 @@ for t in omarchy-notification-send omarchy-hyprland-monitor-resolution powerprof
 done
 chmod +x "$STUB"/*
 
+# The sandbox PATH: the stubs, then /usr/bin minus everything that could reach
+# the real session, hardware or privileges (Omarchy and Hyprland commands,
+# systemd/D-Bus clients, audio, backlight, sudo). A command the stubs don't
+# cover is simply not found, so it can never run for real.
+SAFE=$T/safebin
+mkdir -p "$SAFE"
+for f in /usr/bin/*; do
+  n=${f##*/}
+  case $n in
+    omarchy* | hypr* | owe | qs | quickshell | makoctl | notify-send | systemctl | systemd-* | busctl | loginctl | \
+      pw-* | pipewire* | wpctl | paplay | pactl | brightnessctl | grim | gpu-screen-recorder | sudo | doas | pkexec | \
+      su | udevadm | mkinitcpio | limine* | powerprofilesctl | nmcli | bluetoothctl | uwsm* | gdbus | dbus-*) continue ;;
+  esac
+  ln -s "$f" "$SAFE/$n"
+done
+
 fresh_home() {
   H=$T/home-$1
   mkdir -p "$H/.config/hypr" "$H/.config/omarchy/themes/tokyo-night" "$H/.local/state/omarchy/current"
@@ -73,11 +89,16 @@ run_in() { # run_in HOME cmd...
   local h=$1; shift
   mkdir -p "$T/run"
   # A private runtime dir: no route to the real session's shell socket or lock.
-  env -i HOME="$h" PATH="$STUB:/usr/bin:/bin" STUB_LOG="$T/log" STUB_BINDS="${STUB_BINDS:-}" \
+  env -i HOME="$h" PATH="$STUB:$SAFE" STUB_LOG="$T/log" STUB_BINDS="${STUB_BINDS:-}" \
     XDG_RUNTIME_DIR="$T/run" TERM=dumb NO_COLOR=1 OMARCHY_PATH=/nonexistent "$@"
 }
 
 echo "install.sh / uninstall.sh sandbox ($T)"
+
+# --- 0. the sandbox can't reach anything real -----------------------------------
+check "real Omarchy commands unreachable" "! run_in '$T' bash -c 'command -v omarchy-hyprland-monitor-persist omarchy-boot-rebuild omarchy-toggle-animations' >/dev/null"
+check "session tools are stubs" "[[ \$(run_in '$T' bash -c 'command -v hyprctl omarchy-theme-set systemctl busctl') == \"\$(printf '%s\\n' '$STUB/hyprctl' '$STUB/omarchy-theme-set' '$STUB/systemctl' '$STUB/busctl')\" ]]"
+check "privilege tools unreachable" "! run_in '$T' bash -c 'command -v sudo || command -v pkexec' >/dev/null"
 
 # --- 1. dry run changes nothing --------------------------------------------
 fresh_home dry

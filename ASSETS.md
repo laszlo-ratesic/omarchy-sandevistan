@@ -44,12 +44,21 @@ Sandevistan set also carries the HUD mark and is animated.
 | `3-underpass` | [West Side Highway underside looking N](https://commons.wikimedia.org/wiki/File:West_Side_Highway_underside_looking_N.jpg) | Steven Zane, Historic American Engineering Record (Library of Congress) | public domain (US federal government work) |
 | `4-grey-grid` | [A foggy day](https://commons.wikimedia.org/wiki/File:A_foggy_day_(Unsplash).jpg) | jesse orrico | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (Unsplash, CC0 era, 2017) |
 
+### Preview image
+
+`docs/themes.jpg` (the README gallery) is a collage of `2-neon-rain`,
+`4-akachochin`, `1-fog-towers` and `3-underpass`. Its sources are CC0, CC BY 2.0,
+CC0 and public domain. It deliberately contains no share-alike material, and is
+credited by the photographs listed above.
+
 ### Obligations, in short
 
 - **CC BY:** credit the author, link the license, and say that the work was changed.
   `CREDITS.md` does all three.
-- **CC BY-SA** (`2-dark-alley` only): the same, and a modified version must stay
-  under CC BY-SA. Nothing else in the project is affected.
+- **CC BY-SA** (`2-dark-alley` only): the same, and our adapted wallpaper is
+  licensed as a whole under CC BY-SA 4.0. No other file contains share-alike
+  material, so nothing else in the project is affected. There are no DRM or extra
+  terms on it (none are allowed).
 - **CC0 and public domain:** no obligations; credited anyway.
 
 ## Deliberately not included

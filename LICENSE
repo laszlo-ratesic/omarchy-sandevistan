@@ -25,9 +25,15 @@ SOFTWARE.
 This license covers the source code and the project's original assets
 (shaders, sounds, palettes, HUD artwork, banner, documentation).
 
-It does NOT cover the photographs from which the wallpapers in
-themes/sandevistan/backgrounds/ and themes/stealth/backgrounds/ are derived.
-Those remain under their own licenses (CC0, CC BY 2.0, CC BY 4.0,
-CC BY-SA 4.0, public domain), listed with the required attribution in
-ASSETS.md and in each theme's CREDITS.md. Redistributing those files means
-keeping that attribution with them.
+It does NOT cover the third-party photographs that the wallpapers in
+themes/sandevistan/backgrounds/ and themes/stealth/backgrounds/ (and the
+preview docs/themes.jpg) are made from. ASSETS.md lists each photograph with
+its author, source and license. Each wallpaper file (still or loop) is
+licensed as follows:
+
+  * made from a CC BY-SA photograph (themes/stealth/backgrounds/2-dark-alley.jpg):
+    the whole file is licensed CC BY-SA 4.0, as that license requires;
+  * made from a CC0, public-domain or CC BY photograph: MIT, together with the
+    photograph's own license and attribution, which must be kept with the file.
+
+Each installed theme carries that attribution in its CREDITS.md.

@@ -11,17 +11,21 @@
 </p>
 
 <p align="center">
-  <a href="#install">Install</a> ·
   <a href="#the-two-modes">The two modes</a> ·
-  <a href="#make-it-yours">Make it yours</a> ·
+  <a href="#install">Install</a> ·
   <a href="#compatibility">Compatibility</a> ·
+  <a href="#make-it-yours">Make it yours</a> ·
   <a href="#security">Security</a> ·
   <a href="#uninstall">Uninstall</a>
 </p>
 
 <!--
-  DEMO: replace this comment with the reviewed recording (docs/recording-a-demo.md),
-  e.g. <p align="center"><img src="docs/demo.webp" width="100%"></p>
+  DEMO: replace this comment with the reviewed recording, following
+  docs/recording-a-demo.md step 5:
+  <p align="center">
+    <a href="VIDEO_URL"><img src="docs/demo.webp" alt="SANDEVISTAN switching to STEALTH and back" width="100%"></a><br>
+    <sub>▶ Click for the full video with sound.</sub>
+  </p>
 -->
 
 ---
@@ -85,7 +89,7 @@ Requires **Omarchy 4.x**, which provides Hyprland with Lua config, the Omarchy s
 Python 3.11+ and python-gobject.
 
 ```bash
-git clone https://github.com/OWNER/omarchy-sandevistan.git   # OWNER: set at publication
+git clone https://github.com/laszlo-ratesic/omarchy-sandevistan.git
 cd omarchy-sandevistan
 ./install.sh              # shows exactly what it will change, then asks
 ```
@@ -121,6 +125,30 @@ sdvctl preview stealth      # watch the transition; nothing changes
 sdvctl toggle               # the real thing. Or: Super + Ctrl + Alt + S
 sdvctl doctor               # what your machine supports
 ```
+
+## Compatibility
+
+What has actually been tested, and how (full record: [docs/TESTING.md](docs/TESTING.md)):
+
+| | status |
+|---|---|
+| Omarchy 4.6, Hyprland 0.57 (Lua config), Arch | **verified on hardware** |
+| Hybrid-graphics laptop (Intel + NVIDIA), 60/165 Hz panel, fractional scaling | **verified on hardware**: manual and automatic switching both ways, rapid plugging and unplugging, persistence across reboot, transitions, telemetry, the bar |
+| Laptops without a discrete GPU; desktops; AMD CPUs; external monitors; USB-C charging; no power-profiles-daemon | **tested in simulation** (automated tests with a simulated system), **not yet on real hardware**. Reports welcome: there's an issue template for it. |
+| AMD discrete GPUs in hybrid laptops | **untested** |
+| Omarchy 3.x (hyprlang config), other distros, other compositors | **not supported** |
+
+**It adapts to what the machine has.** Every capability is detected at run time, and
+whatever is missing is skipped while the rest still works:
+
+- **No discrete GPU:** the GPU step is skipped.
+- **No battery:** the machine counts as always on AC.
+- **One refresh rate:** nothing to switch, so that step is skipped.
+- **No power-profiles-daemon:** profiles are left alone.
+- **Optional tools:** without `pw-play` or `paplay` there's no sound; without
+  `brightnessctl` there's no brightness control.
+- **Japanese taglines:** need a CJK font, such as `noto-fonts-cjk`.
+- **Your GPU:** a GPU that drives your screens is never powered down.
 
 ## Controls
 
@@ -206,30 +234,6 @@ deleted.
 - **The transition is never shown over a locked screen**, or when the displays are off.
 - **`sound = false`**, or adjust `volume`. Nothing depends on hearing the sound.
 - **`speed`** slows the transition down (to `0.5`) or speeds it up.
-
-## Compatibility
-
-What has actually been tested, and how:
-
-| | status |
-|---|---|
-| Omarchy 4.6, Hyprland 0.57 (Lua config), Arch | **verified on hardware** |
-| Hybrid-graphics laptop (Intel + NVIDIA), 60/165 Hz panel, fractional scaling | **verified on hardware**: manual and automatic switching both ways, transitions, telemetry, the bar |
-| Laptops without a discrete GPU; desktops; AMD CPUs; external monitors; USB-C charging; no power-profiles-daemon | **tested in simulation** (automated tests with a simulated system), **not yet on real hardware**. Reports welcome: there's an issue template for it. |
-| AMD discrete GPUs in hybrid laptops | **untested** |
-| Omarchy 3.x (hyprlang config), other distros, other compositors | **not supported** |
-
-**It adapts to what the machine has.** Every capability is detected at run time, and
-whatever is missing is skipped while the rest still works:
-
-- **No discrete GPU:** the GPU step is skipped.
-- **No battery:** the machine counts as always on AC.
-- **One refresh rate:** nothing to switch, so that step is skipped.
-- **No power-profiles-daemon:** profiles are left alone.
-- **Optional tools:** without `pw-play` or `paplay` there's no sound; without
-  `brightnessctl` there's no brightness control.
-- **Japanese taglines:** need a CJK font, such as `noto-fonts-cjk`.
-- **Your GPU:** a GPU that drives your screens is never powered down.
 
 ## How it works
 
@@ -351,6 +355,7 @@ nothing real.
 - **The bundled wallpapers:** made from openly licensed photographs (CC0, CC BY,
   CC BY-SA, public domain), which keep their own licenses. Attribution is in
   [ASSETS.md](ASSETS.md) and travels with each installed theme as `CREDITS.md`.
+  The one share-alike adaptation, Stealth's `2-dark-alley.jpg`, is CC BY-SA 4.0.
 
 **SANDEVISTAN is an unofficial, free, non-commercial fan work. It is not approved or
 endorsed by CD PROJEKT RED or R. Talsorian Games.**
