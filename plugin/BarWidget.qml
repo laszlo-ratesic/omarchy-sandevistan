@@ -38,7 +38,7 @@ BarWidget {
     onFileChanged: reload()
     onLoaded: {
       try {
-        var s = JSON.parse(text())
+        const s = JSON.parse(text())
         if (s.mode === "sandevistan" || s.mode === "stealth") root.mode = s.mode
       } catch (e) {}
       statusProc.running = true
@@ -51,7 +51,7 @@ BarWidget {
     stdout: StdioCollector {
       onStreamFinished: {
         try {
-          var s = JSON.parse(text)
+          const s = JSON.parse(text)
           if (s && typeof s === "object") {
             root.status = s
             if (s.mode === "sandevistan" || s.mode === "stealth") root.mode = s.mode

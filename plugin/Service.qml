@@ -48,7 +48,7 @@ Item {
   readonly property string hudScreen: {
     var want = String(before.monitor || "")
     var screens = Quickshell.screens
-    for (var i = 0; i < screens.length; i++) if (screens[i].name === want) return want
+    for (let i = 0; i < screens.length; i++) if (screens[i].name === want) return want
     return screens.length > 0 ? screens[0].name : ""
   }
   readonly property int chargeMs: Math.round((reduced ? 260 : (sandevistan ? 640 : 900)) / speed)
@@ -64,7 +64,7 @@ Item {
   }
 
   function parse(payload) {
-    try { var v = JSON.parse(payload || "{}"); return (v && typeof v === "object") ? v : ({}) }
+    try { const v = JSON.parse(payload || "{}"); return (v && typeof v === "object") ? v : ({}) }
     catch (e) { return ({}) }
   }
 

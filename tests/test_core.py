@@ -26,6 +26,11 @@ def fresh(root: Path):
     os.environ["XDG_RUNTIME_DIR"] = str(root / "run")
     (root / "run").mkdir(exist_ok=True)
     os.environ["PATH"] = str(root / "nobin")  # no external tools: every call degrades
+    # core.py puts $OMARCHY_PATH/bin on PATH: point it at nothing, so no real
+    # Omarchy command can ever run from a test, and give it a throwaway $HOME.
+    os.environ["OMARCHY_PATH"] = str(root / "no-omarchy")
+    os.environ["HOME"] = str(root / "home")
+    (root / "home").mkdir(exist_ok=True)
     import sdv.core
     import sdv.cli
     core = importlib.reload(sdv.core)
@@ -47,6 +52,14 @@ class Base(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+
+class Isolation(Base):
+    def test_no_real_system_tool_is_reachable(self):
+        import shutil
+        for tool in ("omarchy-theme-set", "hyprctl", "omarchy-shell", "powerprofilesctl", "busctl", "brightnessctl"):
+            self.assertIsNone(shutil.which(tool), f"{tool} reachable from tests")
+        self.assertNotEqual(os.environ["HOME"], os.path.expanduser("~" + os.environ.get("USER", "")))
 
 
 class PowerSource(Base):
@@ -157,6 +170,51 @@ class Displays(Base):
         self.assertEqual(self.core.set_profile("performance"), (True, "power-profiles-daemon not running: skipped"))
         self.assertTrue(self.core.set_brightness(50)[0])
         self.assertTrue(self.core.set_wallpaper_motion(False)[0])
+
+
+class PowerProfiles(Base):
+    """power-profiles-daemon over D-Bus, with a fake busctl on PATH."""
+
+    def fake_busctl(self, active="balanced", profiles=("power-saver", "balanced"), bus="org.freedesktop.UPower.PowerProfiles"):
+        b = self.root / "nobin"
+        b.mkdir(exist_ok=True)
+        state = self.root / "ppd-active"
+        state.write_text(active)
+        prof = json.dumps({"type": "aa{sv}", "data": [{"Profile": {"type": "s", "data": p}} for p in profiles]})
+        (b / "busctl").write_text(f"""#!/bin/sh
+echo "$@" >> {self.root}/busctl.log
+case "$*" in
+  *"{bus}"*ActiveProfile) read -r v < {state}; printf '{{"type":"s","data":"%s"}}' "$v" ;;
+  *"{bus}"*Profiles) printf '%s' '{prof}' ;;
+  *set-property*"{bus}"*) echo "$8" > {state} ;;
+  *) exit 1 ;;
+esac
+""")
+        (b / "busctl").chmod(0o755)
+        return state
+
+    def test_reads_and_sets_over_dbus(self):
+        state = self.fake_busctl()
+        self.assertEqual(self.core.get_profile(), "balanced")
+        self.assertEqual(self.core.available_profiles(), ["power-saver", "balanced"])
+        self.assertTrue(self.core.set_profile("power-saver")[0])
+        self.assertEqual(state.read_text().strip(), "power-saver")
+
+    def test_missing_profile_falls_back_to_balanced(self):
+        state = self.fake_busctl(active="power-saver")
+        ok, _ = self.core.set_profile("performance")  # no platform profile driver
+        self.assertTrue(ok)
+        self.assertEqual(state.read_text().strip(), "balanced")
+
+    def test_legacy_bus_name(self):
+        state = self.fake_busctl(bus="net.hadess.PowerProfiles")
+        self.assertTrue(self.core.set_profile("power-saver")[0])
+        self.assertEqual(state.read_text().strip(), "power-saver")
+
+    def test_already_set_is_a_no_op(self):
+        self.fake_busctl(active="balanced")
+        self.assertEqual(self.core.set_profile("balanced"), (True, "already balanced"))
+        self.assertNotIn("set-property", (self.root / "busctl.log").read_text())
 
 
 class Config(Base):
@@ -305,6 +363,56 @@ class Apply(Base):
             self.assertIn(step, res.steps)
         self.assertTrue(res.steps["gpu"]["ok"])
         self.assertTrue(res.steps["theme"]["ok"])  # theme not installed: skipped, not failed
+
+    def test_refresh_reverted_by_reload_is_reapplied(self):
+        calls = []
+        answers = iter([(True, "eDP-1 2560x1600@60"), (True, "eDP-1 2560x1600@60")])
+        self.core.set_refresh = lambda r, d="internal": (calls.append(r), next(answers))[1]
+        res = self.core.apply("stealth", animate=False, source="test", cfg=self.core.load_config(), state={})
+        self.assertEqual(calls, [60, 60])
+        self.assertIn("re-applied after reload", res.steps["refresh"]["msg"])
+
+    def test_refresh_not_reapplied_when_it_held(self):
+        calls = []
+        answers = iter([(True, "eDP-1 2560x1600@60"), (True, "eDP-1 already 60 Hz")])
+        self.core.set_refresh = lambda r, d="internal": (calls.append(r), next(answers))[1]
+        res = self.core.apply("stealth", animate=False, source="test", cfg=self.core.load_config(), state={})
+        self.assertEqual(len(calls), 2)
+        self.assertNotIn("re-applied", res.steps["refresh"]["msg"])
+
+    def test_panel_settings_opt_out_detected(self):
+        mon = self.core.CONFIG_DIR.parent / "hypr" / "monitors.lua"
+        mon.parent.mkdir(parents=True, exist_ok=True)
+        mon.write_text("-- omarchy_monitor_panel_settings = false\n")
+        self.assertFalse(self.core.panel_settings_disabled())  # commented out
+        mon.write_text("omarchy_monitor_panel_settings = false\n")
+        self.assertTrue(self.core.panel_settings_disabled())
+
+    def fake_theme_set(self):
+        b = self.root / "nobin"
+        b.mkdir(exist_ok=True)
+        (b / "omarchy-theme-set").write_text(f"#!/bin/sh\necho \"$1\" >> {self.root}/theme-set.log\n")
+        (b / "omarchy-theme-set").chmod(0o755)
+        return self.root / "theme-set.log"
+
+    def test_custom_theme_is_applied(self):
+        log = self.fake_theme_set()
+        (self.core.OMARCHY_THEMES / "my-dark").mkdir(parents=True)
+        ok, msg, reloaded = self.core.set_theme("my-dark")
+        self.assertTrue(ok and reloaded)
+        self.assertEqual(log.read_text().split(), ["my-dark"])
+
+    def test_missing_theme_is_skipped_not_failed(self):
+        log = self.fake_theme_set()
+        self.assertEqual(self.core.set_theme("gone")[:2], (True, "theme gone not installed: skipped"))
+        self.assertFalse(log.exists())
+
+    def test_disabled_theme_switching_never_calls_omarchy(self):
+        log = self.fake_theme_set()
+        self.core.set_config_value("stealth", "theme", "")
+        res = self.core.apply("stealth", animate=False, source="test", cfg=self.core.load_config(), state={})
+        self.assertEqual(res.steps["theme"]["msg"], "theme unmanaged")
+        self.assertFalse(log.exists())
 
     def test_payload_has_no_host_by_default(self):
         put(self.root, "/sys/class/dmi/id/product_name", "Secret Laptop 9000")

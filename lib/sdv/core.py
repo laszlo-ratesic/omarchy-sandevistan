@@ -504,16 +504,51 @@ def set_refresh(refresh, display: str = "internal") -> tuple[bool, str]:
     return True, "; ".join(done)
 
 
+def panel_settings_disabled() -> bool:
+    """True if hypr/monitors.lua opts out of Omarchy's per-monitor panel
+    settings, so a refresh rate set at runtime doesn't survive a reload."""
+    try:
+        text = (CONFIG_DIR.parent / "hypr" / "monitors.lua").read_text()
+    except OSError:
+        return False
+    return any(re.match(r"^\s*omarchy_monitor_panel_settings\s*=\s*false\b", l) for l in text.splitlines())
+
+
 # ---------------------------------------------------------------------------
 # hardware: power profile
 
+# power-profiles-daemon over D-Bus (busctl ships with systemd), the same
+# interface powerprofilesctl uses; powerprofilesctl is the fallback. Both the
+# new (org.freedesktop.UPower.PowerProfiles) and legacy (net.hadess) names.
+PPD_BUSES = (("org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles"),
+             ("net.hadess.PowerProfiles", "/net/hadess/PowerProfiles"))
+
+
+def _ppd_get(prop: str):
+    for name, path in PPD_BUSES:
+        rc, out = run(["busctl", "--system", "--json=short", "get-property", name, path, name, prop], timeout=3)
+        if rc == 0:
+            try:
+                return name, path, json.loads(out)["data"]
+            except (ValueError, KeyError, TypeError):
+                pass
+    return None, None, None
+
+
 def get_profile() -> str:
+    _, _, active = _ppd_get("ActiveProfile")
+    if isinstance(active, str) and active:
+        return active
     rc, out = run(["powerprofilesctl", "get"], timeout=3)
     return out if rc == 0 else "unknown"
 
 
 def available_profiles() -> list[str] | None:
     """Profiles the daemon offers, or None without power-profiles-daemon."""
+    _, _, profiles = _ppd_get("Profiles")
+    if isinstance(profiles, list):
+        names = [p.get("Profile", {}).get("data") for p in profiles if isinstance(p, dict)]
+        return [n for n in names if isinstance(n, str)]
     rc, out = run(["powerprofilesctl", "list"], timeout=3)
     if rc != 0:
         return None
@@ -534,7 +569,11 @@ def set_profile(profile: str) -> tuple[bool, str]:
         profile = fallback
     if get_profile() == profile:
         return True, f"already {profile}"
-    rc, out = run(["powerprofilesctl", "set", profile], timeout=5)
+    name, path, _ = _ppd_get("ActiveProfile")
+    if name:
+        rc, out = run(["busctl", "--system", "set-property", name, path, name, "ActiveProfile", "s", profile], timeout=5)
+    else:
+        rc, out = run(["powerprofilesctl", "set", profile], timeout=5)
     # The shell's power panel follows daemon signals, but nudge it like
     # omarchy-powerprofiles-set does.
     run(["omarchy-shell", "-q", "battery", "refreshPowerProfile"], timeout=2)
@@ -1054,6 +1093,14 @@ def apply(mode: str, *, animate: bool, source: str, cfg: dict | None = None,
             res.steps["look"] = {"ok": True, "msg": "reloaded by theme switch"}
         else:
             step("look", reload_hyprland)
+        # A Hyprland reload re-applies static monitor rules. With Omarchy's
+        # per-panel settings off (omarchy_monitor_panel_settings = false) that
+        # undoes the mode set above; put it back. A no-op otherwise.
+        if m["refresh"] != "" and res.steps.get("refresh", {}).get("ok"):
+            ok, msg = set_refresh(m["refresh"], g["display"])
+            if not all("already" in part or "skipped" in part for part in msg.split("; ")):
+                log(f"refresh reverted by reload; re-applied: {msg}")
+                res.step("refresh", ok, f"re-applied after reload: {msg}")
         # Omarchy re-applies its own per-power-source profile when the power
         # source changes; if that landed after ours, put ours back.
         if m["profile"] and res.steps.get("profile", {}).get("ok") and get_profile() not in (m["profile"], "unknown"):

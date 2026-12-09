@@ -399,6 +399,9 @@ def cmd_doctor(a) -> int:
                    + ("" if len(rates) > 1 else " (single rate: refresh switching does nothing)"), warn=True)
     else:
         _check(False, "managed display", f"none active for display = {cfg['general']['display']!r} (desktop or clamshell?)", warn=True)
+    if core.panel_settings_disabled():
+        _check(False, "monitor panel settings", "off in hypr/monitors.lua: a refresh change is re-applied after each "
+               "switch and at login, but a manual `hyprctl reload` reverts it", warn=True)
     offered = core.available_profiles()
     _check(offered is not None, "power profiles", " ".join(offered) if offered else "power-profiles-daemon not running", warn=True)
     if core.has_battery():

@@ -54,7 +54,7 @@ Item {
     var n = Math.floor(target.length * Math.max(0, Math.min(1, t)))
     var out = target.substring(0, n)
     var f = Math.floor(time * 24)
-    for (var i = n; i < target.length; i++) {
+    for (let i = n; i < target.length; i++) {
       if (target[i] === " ") { out += " "; continue }
       out += glyphs[Math.floor(rnd(f * 31 + i * 7 + salt) * glyphs.length)]
     }

@@ -5,16 +5,16 @@ cd "$(dirname "$0")/.."
 echo "== syntax"
 bash -n install.sh uninstall.sh system/*.sh tools/*.sh tests/*.sh
 python3 -m py_compile lib/sdv/*.py tools/*.py bin/sdvctl bin/sdvd
-for f in plugin/manifest.json plugin/i18n/*.json; do jq -e . "$f" >/dev/null; done
+for f in plugin/manifest.json plugin/i18n/*.json tools/backgrounds/*.json; do jq -e . "$f" >/dev/null; done
 if command -v luac >/dev/null; then luac -p hypr/sandevistan-mode.lua; fi
-if command -v shellcheck >/dev/null; then shellcheck -S warning install.sh uninstall.sh system/*.sh tests/*.sh; fi
+if command -v shellcheck >/dev/null; then shellcheck -S warning install.sh uninstall.sh system/*.sh tests/*.sh tools/*.sh; fi
 echo "== privacy: no personal paths or identifiers in tracked files"
 if git rev-parse --git-dir >/dev/null 2>&1; then
-  files=$(git ls-files)
+  mapfile -t files < <(git ls-files)
 else
-  files=$(find . -type f -not -path './.git/*')
+  mapfile -t files < <(find . -type f -not -path './.git/*')
 fi
-if grep -nIE '/home/[a-z]|@(gmail|hotmail|outlook)\.' $files 2>/dev/null | grep -v '^tests/run.sh:'; then
+if grep -nIE '/home/[a-z]|@(gmail|hotmail|outlook)\.' "${files[@]}" 2>/dev/null | grep -v '^tests/run.sh:'; then
   echo "personal path or address found" >&2; exit 1
 fi
 echo "== unit tests"
