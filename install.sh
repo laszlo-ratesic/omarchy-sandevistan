@@ -1,0 +1,325 @@
+#!/bin/bash
+# SANDEVISTAN / STEALTH installer for Omarchy.
+#
+#   ./install.sh [options]
+#
+#   --yes                 don't ask for confirmation
+#   --dry-run             show what would change, change nothing
+#   --no-bindings         don't add keyboard shortcuts
+#   --bind-toggle COMBO   shortcut for switching   (default "SUPER + CTRL + ALT + S")
+#   --bind-auto COMBO     shortcut for auto on/off (default "SUPER + SHIFT + CTRL + S")
+#   --no-bar              don't put the indicator on the bar
+#   --no-theme            don't install the Stealth theme
+#
+# User-level only: nothing here needs root. Idempotent: run it again to update.
+# Every user file it edits is backed up first; `uninstall.sh` reverses it.
+set -euo pipefail
+
+VERSION=$(cat "$(dirname "$0")/VERSION" 2>/dev/null || echo 0.0.0)
+SRC=$(cd "$(dirname "$0")" && pwd)
+PLUGIN_ID=sandevistan.core
+DATA=${XDG_DATA_HOME:-$HOME/.local/share}/sandevistan
+BIN=$HOME/.local/bin
+CONF=${XDG_CONFIG_HOME:-$HOME/.config}
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}/sandevistan
+HYPR=$CONF/hypr
+PLUGINS=$CONF/omarchy/plugins
+THEMES=$CONF/omarchy/themes
+UNITS=$CONF/systemd/user
+BACKUP=$DATA/backups/$(date +%Y%m%d-%H%M%S)
+MARK_BEGIN="-- >>> sandevistan >>>"
+MARK_END="-- <<< sandevistan <<<"
+
+YES=0 DRY=0 BINDINGS=1 BAR=1 THEME=1
+BIND_TOGGLE="SUPER + CTRL + ALT + S"
+BIND_AUTO="SUPER + SHIFT + CTRL + S"
+while (($#)); do
+  case $1 in
+    --yes | -y) YES=1 ;;
+    --dry-run) DRY=1 ;;
+    --no-bindings) BINDINGS=0 ;;
+    --bind-toggle) BIND_TOGGLE=${2:?}; shift ;;
+    --bind-auto) BIND_AUTO=${2:?}; shift ;;
+    --no-bar) BAR=0 ;;
+    --no-theme) THEME=0 ;;
+    -h | --help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+hot() { printf '\033[38;2;255;77;0m▸\033[0m %s\n' "$*"; }
+note() { printf '  %s\n' "$*"; }
+warn() { printf '\033[38;2;255;182;39m!\033[0m %s\n' "$*" >&2; }
+die() { printf '\033[38;2;255;92;92m✕\033[0m %s\n' "$*" >&2; exit 1; }
+
+# Refuse to touch anything outside $HOME, ever.
+inside_home() {
+  case $1 in "$HOME"/?*) ;; *) die "refusing to touch $1 (outside \$HOME)" ;; esac
+}
+for p in "$DATA" "$CONF" "$STATE" "$BIN"; do inside_home "$p"; done
+[[ $HOME != *[\'\"\\]* ]] || die "\$HOME contains quote characters; not supported"
+
+# ---------------------------------------------------------------------------
+# 1. environment
+
+missing=()
+for cmd in hyprctl omarchy omarchy-shell jq python3 systemctl; do
+  command -v "$cmd" >/dev/null || missing+=("$cmd")
+done
+((${#missing[@]} == 0)) || die "not an Omarchy session, or missing: ${missing[*]}"
+[[ -f $HYPR/hyprland.lua && -f $HYPR/bindings.lua ]] ||
+  die "Omarchy's Lua Hyprland config not found ($HYPR/hyprland.lua); Omarchy 4.x with Hyprland's Lua config is required"
+python3 -c 'import sys, tomllib; sys.exit(sys.version_info < (3, 11))' 2>/dev/null ||
+  die "Python 3.11 or newer is required"
+python3 -c 'import gi; gi.require_version("Gio", "2.0")' 2>/dev/null ||
+  die "python-gobject is required for the daemon (pacman -S python-gobject)"
+omarchy_version=$(omarchy version 2>/dev/null | head -1 || true)
+case $omarchy_version in
+  4.* | "") ;;
+  *) warn "tested with Omarchy 4.6 only; you have ${omarchy_version}" ;;
+esac
+
+optional=()
+command -v pw-play >/dev/null || optional+=("pw-play (sound)")
+command -v powerprofilesctl >/dev/null || optional+=("powerprofilesctl (power profiles)")
+command -v brightnessctl >/dev/null || optional+=("brightnessctl (brightness)")
+
+# A copy of this plugin under another id (an older version): replaced below.
+legacy=()
+for d in "$PLUGINS"/*/; do
+  d=${d%/}
+  [[ -f $d/Service.qml && -f $d/manifest.json ]] || continue
+  [[ $(basename "$d") == "$PLUGIN_ID" ]] && continue
+  grep -q 'target: "sandevistan"' "$d/Service.qml" 2>/dev/null && legacy+=("$(jq -r .id "$d/manifest.json")")
+done
+
+# Keyboard shortcuts: refuse a combination something else already uses.
+check_combo() {
+  local combo=$1 desc=$2
+  [[ $combo =~ ^[A-Za-z0-9_+\ ]+$ ]] || { echo "invalid"; return; }
+  python3 - "$combo" "$desc" <<'PY'
+import json, subprocess, sys
+combo, ours = sys.argv[1], sys.argv[2]
+bits = {"SHIFT": 1, "CAPS": 2, "CTRL": 4, "CONTROL": 4, "ALT": 8, "MOD2": 16, "MOD3": 32, "SUPER": 64, "WIN": 64, "LOGO": 64, "MOD4": 64, "MOD5": 128}
+parts = [p.strip().upper() for p in combo.split("+") if p.strip()]
+mods, key = parts[:-1], parts[-1]
+if not parts or any(m not in bits for m in mods):
+    print("invalid"); sys.exit()
+mask = sum(bits[m] for m in set(mods))
+try:
+    binds = json.loads(subprocess.run(["hyprctl", "binds", "-j"], capture_output=True, text=True, timeout=5).stdout or "[]")
+except Exception:
+    binds = []
+for b in binds:
+    if b.get("modmask") == mask and str(b.get("key", "")).upper() == key and b.get("description") != ours:
+        print("taken by: " + (b.get("description") or b.get("arg") or "another binding")); sys.exit()
+print("free")
+PY
+}
+toggle_state=skip auto_state=skip
+if ((BINDINGS)); then
+  toggle_state=$(check_combo "$BIND_TOGGLE" "Sandevistan / Stealth")
+  auto_state=$(check_combo "$BIND_AUTO" "Sandevistan auto switching")
+fi
+
+existing_theme=0
+[[ -d $THEMES/stealth && ! -e $THEMES/stealth/.sandevistan ]] && existing_theme=1
+
+# ---------------------------------------------------------------------------
+# 2. plan
+
+echo
+printf '\033[1mSANDEVISTAN / STEALTH %s\033[0m  ·  %s\n' "$VERSION" "${omarchy_version:+Omarchy $omarchy_version}"
+echo "This installs, for your user only (no root):"
+note "program        $DATA, commands sdvctl and sdvd in $BIN"
+note "shell plugin   $PLUGINS/$PLUGIN_ID (transition overlay + bar indicator)"
+note "daemon         $UNITS/sandevistan.service (user unit: AC power, resume, monitor hotplug)"
+note "Hyprland       $HYPR/sandevistan-mode.lua, loaded by a marked block in hyprland.lua"
+if ((BINDINGS)); then
+  note "shortcuts      $BIND_TOGGLE → switch ($toggle_state)"
+  note "               $BIND_AUTO → auto on/off ($auto_state)"
+else
+  note "shortcuts      none (--no-bindings)"
+fi
+if ((THEME)); then
+  if ((existing_theme)); then note "Stealth theme  you already have a theme named 'stealth': left untouched"
+  else note "Stealth theme  $THEMES/stealth"; fi
+fi
+note "config         ${CONF}/sandevistan/config.toml (kept if it exists)"
+((${#legacy[@]})) && note "replaces       older copy of this plugin: ${legacy[*]}"
+note "backups        $BACKUP"
+((${#optional[@]})) && warn "optional, not installed: ${optional[*]} (those features are skipped)"
+echo "The dGPU power setup is separate and optional: sdvctl setup-gpu (asks for sudo)."
+echo
+
+if ((DRY)); then echo "dry run: nothing changed"; exit 0; fi
+if ((!YES)); then
+  [[ -t 0 ]] || die "not a terminal: pass --yes to install without confirmation"
+  read -r -p "Install? [y/N] " answer
+  [[ $answer == [yY]* ]] || { echo "cancelled"; exit 1; }
+fi
+
+# ---------------------------------------------------------------------------
+# 3. install
+
+backup() {
+  [[ -e $1 ]] || return 0
+  mkdir -p "$BACKUP"
+  # -L: back up the content even when the file is a symlink into a dotfiles repo.
+  cp -L "$1" "$BACKUP/$(echo "${1#"$HOME"/}" | tr / _)"
+}
+
+# Replace the marked block (or append one). Refuses if the markers are
+# damaged, rather than guessing where a block ends.
+put_block() {
+  local file=$1 body=$2 tmp
+  python3 - "$file" "$MARK_BEGIN" "$MARK_END" <<'PY' || die "$1: the sandevistan markers are damaged; fix or remove that block by hand"
+import sys
+lines = open(sys.argv[1]).read().splitlines()
+b = [i for i, l in enumerate(lines) if l.strip() == sys.argv[2]]
+e = [i for i, l in enumerate(lines) if l.strip() == sys.argv[3]]
+sys.exit(0 if (not b and not e) or (len(b) == 1 and len(e) == 1 and b[0] < e[0]) else 1)
+PY
+  backup "$file"
+  tmp=$(mktemp)
+  awk -v b="$MARK_BEGIN" -v e="$MARK_END" '$0==b{skip=1} !skip{print} $0==e{skip=0}' "$file" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' >"$tmp"
+  printf '\n%s\n%s\n%s\n' "$MARK_BEGIN" "$body" "$MARK_END" >>"$tmp"
+  cat "$tmp" >"$file" # keep the file's inode, owner and mode (and any symlink)
+  rm -f "$tmp"
+}
+
+hot "program"
+mkdir -p "$DATA" "$BIN" "$STATE"
+stage=$(mktemp -d "$DATA/.install.XXXXXX")
+cp -r "$SRC/lib" "$SRC/system" "$SRC/plugin" "$stage/"
+cp "$SRC/bin/sdvctl" "$SRC/bin/sdvd" "$SRC/uninstall.sh" "$SRC/README.md" "$SRC/VERSION" "$stage/"
+find "$stage" -name __pycache__ -prune -exec rm -rf {} +
+chmod +x "$stage/sdvctl" "$stage/sdvd" "$stage/uninstall.sh"
+for item in lib system plugin sdvctl sdvd uninstall.sh README.md VERSION; do
+  rm -rf "${DATA:?}/$item"
+  mv "$stage/$item" "$DATA/$item"
+done
+rmdir "$stage"
+ln -sfn "$DATA/sdvctl" "$BIN/sdvctl"
+ln -sfn "$DATA/sdvd" "$BIN/sdvd"
+sdvctl() { "$BIN/sdvctl" "$@"; }
+
+theme_installed=0
+if ((THEME)) && ((!existing_theme)); then
+  hot "Stealth theme"
+  mkdir -p "$THEMES/stealth"
+  cp -rn "$SRC/themes/stealth/." "$THEMES/stealth/"
+  touch "$THEMES/stealth/.sandevistan"
+  theme_installed=1
+fi
+
+hot "config and state"
+if [[ ! -f $CONF/sandevistan/config.toml ]]; then
+  sdvctl config show >/dev/null
+  # Sandevistan is "your desktop, unleashed": without a theme of that name,
+  # it keeps the theme you use now.
+  current=$(cat "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/current/theme.name" 2>/dev/null || true)
+  if [[ ! -d $THEMES/sandevistan && ! -d ${OMARCHY_PATH:-/usr/share/omarchy}/themes/sandevistan ]]; then
+    sdvctl config set sandevistan.theme "${current:-}" >/dev/null
+    note "Sandevistan mode keeps your current theme (${current:-unchanged})"
+  fi
+  if ((!theme_installed)) && [[ ! -d $THEMES/stealth ]]; then
+    sdvctl config set stealth.theme "" >/dev/null
+  fi
+fi
+sdvctl config check >/dev/null || warn "config has problems: sdvctl config check"
+sdvctl sync -q >/dev/null 2>&1 || true # writes the mode and look state files
+
+hot "Hyprland look module"
+cp "$SRC/hypr/sandevistan-mode.lua" "$HYPR/sandevistan-mode.lua"
+put_block "$HYPR/hyprland.lua" "-- SANDEVISTAN / STEALTH per-mode look (sdvctl). Remove this block, or run its uninstaller, to drop it.
+pcall(dofile, \"$HYPR/sandevistan-mode.lua\")"
+
+if ((BINDINGS)); then
+  body="-- SANDEVISTAN / STEALTH keyboard shortcuts (install.sh --bind-toggle/--bind-auto/--no-bindings)"
+  [[ $toggle_state == free ]] && body+=$'\n'"o.bind(\"$BIND_TOGGLE\", \"Sandevistan / Stealth\", \"$BIN/sdvctl toggle\")"
+  [[ $auto_state == free ]] && body+=$'\n'"o.bind(\"$BIND_AUTO\", \"Sandevistan auto switching\", \"$BIN/sdvctl auto toggle\")"
+  [[ $toggle_state == free ]] || warn "switch shortcut not added: $BIND_TOGGLE is $toggle_state (choose another with --bind-toggle)"
+  [[ $auto_state == free ]] || warn "auto shortcut not added: $BIND_AUTO is $auto_state (choose another with --bind-auto)"
+  put_block "$HYPR/bindings.lua" "$body"
+fi
+
+hot "shell plugin"
+for old in "${legacy[@]}"; do
+  [[ $old =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && -n $old ]] || continue
+  omarchy plugin disable "$old" >/dev/null 2>&1 || true
+  mkdir -p "$BACKUP/plugins" && mv "$PLUGINS/$old" "$BACKUP/plugins/$old"
+  if [[ -f $CONF/omarchy/shell.json ]]; then
+    # Its records too, so the shell isn't left pointing at a missing plugin.
+    backup "$CONF/omarchy/shell.json"
+    tmp=$(mktemp)
+    jq --arg id "$old" '(.plugins //= []) | .plugins |= map(select(.id != $id))
+      | if .bar.layout then .bar.layout |= with_entries(.value |= map(select(.id != $id))) else . end' \
+      "$CONF/omarchy/shell.json" >"$tmp" && cat "$tmp" >"$CONF/omarchy/shell.json"
+    rm -f "$tmp"
+  fi
+  note "replaced $old (kept in $BACKUP/plugins)"
+done
+mkdir -p "$PLUGINS"
+pstage=$(mktemp -d "$PLUGINS/.$PLUGIN_ID.XXXXXX")
+cp -r "$SRC/plugin/." "$pstage/"
+rm -rf "${PLUGINS:?}/$PLUGIN_ID"
+mv "$pstage" "$PLUGINS/$PLUGIN_ID"
+omarchy plugin validate "$PLUGINS/$PLUGIN_ID" >/dev/null || die "plugin failed Omarchy's validation"
+omarchy-shell -q shell rescanPlugins >/dev/null 2>&1 || omarchy-shell -q shell reloadPlugins >/dev/null 2>&1 || true
+enabled=0
+for _ in $(seq 1 20); do
+  if ((BAR)); then
+    out=$(omarchy-shell shell putBarWidget "$PLUGIN_ID" '{"after":"omarchy.monitor"}' 2>&1 || true)
+    [[ $out == ok ]] || out=$(omarchy-shell shell putBarWidget "$PLUGIN_ID" '{"section":"right"}' 2>&1 || true)
+  else
+    out=$(omarchy-shell shell enablePlugin "$PLUGIN_ID" '{}' 2>&1 || true)
+  fi
+  [[ $out == ok ]] && { enabled=1; break; }
+  sleep 0.5
+done
+((enabled)) || warn "couldn't enable the plugin yet ($out); run: omarchy plugin enable $PLUGIN_ID"
+if ((!BAR)) && [[ -f $CONF/omarchy/shell.json ]]; then
+  # Enabling places a bar widget by default; take just ours back off.
+  backup "$CONF/omarchy/shell.json"
+  tmp=$(mktemp)
+  jq --arg id "$PLUGIN_ID" 'if .bar.layout then .bar.layout |= with_entries(.value |= map(select(.id != $id))) else . end' \
+    "$CONF/omarchy/shell.json" >"$tmp" && cat "$tmp" >"$CONF/omarchy/shell.json"
+  rm -f "$tmp"
+fi
+
+hot "daemon"
+mkdir -p "$UNITS"
+cp "$SRC/systemd/sandevistan.service" "$UNITS/"
+systemctl --user daemon-reload
+systemctl --user enable sandevistan.service >/dev/null 2>&1
+systemctl --user restart sandevistan.service
+
+hot "validating Hyprland config"
+hyprctl reload >/dev/null
+errs=$(hyprctl configerrors 2>/dev/null || true)
+if [[ -n ${errs//[[:space:]]/} && $errs != "no errors" ]]; then
+  warn "Hyprland reports: $errs"
+  if [[ -d $BACKUP ]]; then
+    for f in hyprland.lua bindings.lua; do
+      b="$BACKUP/$(echo "${HYPR#"$HOME"/}/$f" | tr / _)"
+      [[ -f $b ]] && cat "$b" >"$HYPR/$f"
+    done
+    hyprctl reload >/dev/null
+    die "restored your Hyprland files from $BACKUP; please report this"
+  fi
+fi
+
+# What uninstall.sh needs to know.
+jq -n --arg v "$VERSION" --arg id "$PLUGIN_ID" --argjson theme "$theme_installed" \
+  --arg backup "$BACKUP" --arg at "$(date -Is)" \
+  '{version: $v, plugin: $id, stealth_theme_installed: ($theme == 1), last_backup: $backup, installed_at: $at}' \
+  >"$DATA/install.json"
+
+echo
+[[ -d $BACKUP ]] && hot "backups in $BACKUP"
+hot "done. Try: sdvctl doctor   ·   sdvctl preview sandevistan   ·   $([[ $toggle_state == free ]] && echo "$BIND_TOGGLE" || echo "sdvctl toggle")"
+if [[ -n $(python3 -c "import sys; sys.path.insert(0, '$DATA/lib'); from sdv import core; g = core.find_gpu(); print(g.address if g and not g.writable() else '')" 2>/dev/null) ]]; then
+  hot "optional: dGPU power management needs a one-time root setup: sdvctl setup-gpu (then reboot)"
+fi
