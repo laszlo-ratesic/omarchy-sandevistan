@@ -20,7 +20,20 @@ configuration or behaviour; the release notes say how to migrate.
 - `sdvctl`: status, set, toggle, auto, preview, telemetry, config (with validation
   and comment-preserving edits), doctor, recover, setup-gpu / remove-gpu, version.
 - Omarchy shell plugin `sandevistan.core`: transition overlay and bar indicator.
-- An original Stealth theme with generated wallpapers.
+- Two bundled themes, SANDEVISTAN (neon, with a HUD mark and animated loops) and
+  STEALTH (fog and concrete), made from openly licensed photographs. They are
+  rebuilt reproducibly by `tools/make-backgrounds.sh`, with attribution in
+  ASSETS.md and in each theme's CREDITS.md.
+- Bundled-theme ownership by checksum manifest:
+  - never overwrites a theme of the user's (a name collision installs as `-sdv`);
+  - updates keep files the user changed, added or deleted;
+  - uninstall restores the theme from before installing.
+- Accessibility: reduced motion, transition speed, sound and volume.
 - A user-level installer that is idempotent and reversible: dry run, backups,
   keybinding-conflict detection, marker-safe edits. A byte-exact uninstaller.
-- Tests: unit tests on simulated hardware, an installer sandbox, and CI.
+- Power profiles over D-Bus (power-profiles-daemon), falling back to powerprofilesctl.
+- The refresh rate is re-applied when a Hyprland reload reverts it (Omarchy's
+  per-panel settings turned off).
+- Tests: unit tests on simulated hardware, power-event storms, daemon event
+  coalescing, bundled-theme ownership, an installer sandbox, and CI with
+  ShellCheck.

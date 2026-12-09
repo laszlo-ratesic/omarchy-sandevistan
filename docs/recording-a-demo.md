@@ -12,9 +12,13 @@ to record one that looks great and leaks nothing.
   shell history, or notifications.
 - Keep the **bar free of personal information**: hide or check the clock, the
   network name and the media widget.
-- Use a **wallpaper you're allowed to publish**. The Stealth theme's own wallpapers
-  are fine. Check your Sandevistan-side wallpaper; if its rights are unclear,
-  temporarily use the Stealth backgrounds or a stock Omarchy theme.
+- Use the **bundled themes** (`sandevistan` and `stealth`). Their wallpapers are
+  openly licensed and credited in ASSETS.md. A personal theme whose wallpaper rights
+  are unclear must not appear in the published demo. If you already have
+  your own `sandevistan` or `stealth` themes, the installer put the bundled ones
+  beside them as `sandevistan-sdv` and `stealth-sdv`. Point the modes at those for
+  the recording (`sdvctl config set sandevistan.theme sandevistan-sdv`, and the same
+  for stealth), then set them back.
 - The HUD hides your machine's model unless `general.hud_host = true`. Monitor names,
   such as eDP-1, are shown.
 - Turn off notifications while recording: `makoctl mode -a do-not-disturb`, or the

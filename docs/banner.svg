@@ -50,6 +50,9 @@
     <rect x="890" y="214" width="140" height="1" fill="#6fa3b0" fill-opacity="0.6"/>
     <text x="960" y="244" font-size="15" letter-spacing="7" fill="#8fa0ae">UNDETECTED · 60 HZ · POWER-SAVER</text>
   </g>
+  <!-- tagline, across the seam -->
+  <rect x="470" y="306" width="340" height="26" fill="#0b0b0e"/>
+  <text x="640" y="324" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="13" letter-spacing="6" fill="#e6ebf5">YOUR MACHINE. TWO PERSONALITIES.</text>
   <!-- frame brackets -->
   <g fill="none" stroke-width="2">
     <path d="M24 64V24H64" stroke="#ff4d00"/><path d="M24 296v40h40" stroke="#ff4d00"/>

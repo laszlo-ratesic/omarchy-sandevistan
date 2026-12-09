@@ -1,102 +1,125 @@
 <p align="center">
-  <img src="docs/banner.svg" alt="SANDEVISTAN / STEALTH" width="100%">
+  <img src="docs/banner.svg" alt="SANDEVISTAN / STEALTH: your machine, two personalities" width="100%">
 </p>
 
+<h3 align="center">Your machine. Two personalities.</h3>
+
 <p align="center">
-  <b>Two operating modes for Omarchy, and a cinematic transition between them.</b><br>
-  One keystroke, or one pulled power cable, re-tunes the display, power profile, GPU, theme and motion of your desktop,<br>
-  under a GPU-shader transition built from a live capture of your screen.
+  A cinematic operating-mode system for <a href="https://omarchy.org">Omarchy</a>.<br>
+  One keystroke, or one pulled power cable, transforms the whole machine: display, power, GPU, theme and motion,<br>
+  under a GPU-shader transition torn from a live capture of your own screen.
 </p>
 
 <p align="center">
   <a href="#install">Install</a> ·
-  <a href="#controls">Controls</a> ·
-  <a href="#configuration">Configuration</a> ·
+  <a href="#the-two-modes">The two modes</a> ·
+  <a href="#make-it-yours">Make it yours</a> ·
   <a href="#compatibility">Compatibility</a> ·
-  <a href="#how-it-works">How it works</a> ·
-  <a href="#troubleshooting">Troubleshooting</a>
+  <a href="#security">Security</a> ·
+  <a href="#uninstall">Uninstall</a>
 </p>
 
 <!--
-  DEMO: replace this comment with the recorded demo once it's been reviewed
-  (see docs/recording-a-demo.md), e.g.
-  https://github.com/<owner>/<repo>/assets/<id>  or  docs/demo.webp
+  DEMO: replace this comment with the reviewed recording (docs/recording-a-demo.md),
+  e.g. <p align="center"><img src="docs/demo.webp" width="100%"></p>
 -->
 
 ---
 
-**SANDEVISTAN** is the machine unleashed: the display's fastest refresh rate, the
-performance profile, the discrete GPU kept awake, snappy overshooting motion and a
-slowly rotating energy border around the focused window.
+## The two modes
 
-**STEALTH** is the machine gone dark: 60 Hz, power-saver, the discrete GPU allowed
-to power off, no blur, no glow, nothing redrawing while you think. It has its own
-graphite-and-steel theme, made as Sandevistan's counterpart.
+**SANDEVISTAN** is the machine unleashed.
 
-The switch between them is the point. Engaging **Sandevistan** sends a time-dilation
-shockwave through a still of your actual screen. Chromatic aberration and afterimages
-build until the frame collapses into a single white-hot line, then the line tears open
-on the fully powered desktop. Engaging **Stealth** drains the colour from the edges in,
-and the screen switches off as a grid of systems, one cell at a time. It comes back
-through an ordered dither. Each mode has its own sound.
+- **Display and power:** your panel's fastest refresh rate and the performance
+  profile.
+- **GPU:** the discrete GPU is held awake.
+- **Motion:** snappy, overshooting.
+- **Borders:** a slow energy border orbits the focused window.
+- **Theme:** neon rain, red lanterns and Tokyo at night, with a HUD burned into the
+  wallpaper and a glitching live loop behind your windows.
 
-Your windows, workspaces, scaling and running apps are never touched.
+**STEALTH** is the machine gone dark.
 
-## Highlights
+- **Display and power:** 60 Hz and power-saver.
+- **GPU:** the discrete GPU is free to power off.
+- **Motion:** no blur, no glow, nothing redrawing while you think.
+- **Theme:** graphite and steel, fog, empty alleys, concrete. A still, quiet desktop
+  for working on battery.
 
-- **Cinematic, not cosmetic.** GLSL shaders distort a live capture of your desktop. All
-  the disruptive work runs under full cover: the modeset, theme reload and Hyprland
-  reload. You never see a flicker of it.
-- **Real telemetry.** The HUD shows each value before and after, measured and never
-  invented. A target scrambles until the change lands, then shows the re-measured
-  value, or ✕ if the change didn't take.
-- **Hardware-aware.** Capabilities are detected at run time: refresh rates, power
-  profiles, a hybrid-graphics dGPU, battery, backlight. Whatever a machine lacks is
-  skipped, and the rest still works.
-- **Automatic.** It follows AC power, with manual overrides that last until the next
-  plug or unplug. It reconciles itself after resume, at login and on monitor hotplug.
-- **Native to Omarchy.** It's a shell plugin with a bar indicator, uses Omarchy's own
-  commands for monitors, themes and plugins, and installs at user level. Uninstalling
-  restores your files byte for byte.
-- **Cheap when idle.** The overlay exists only during a transition. The daemon is
-  event-driven and never polls.
-- **Yours to tune.** Rename the modes, pick themes, rates, profiles, brightness and
-  speed, use reduced motion, and turn any feature off.
+<p align="center">
+  <img src="docs/themes.jpg" alt="The two bundled themes: Sandevistan (neon, top) and Stealth (fog and concrete, bottom)" width="100%"><br>
+  <sub>The bundled themes. Wallpapers made from openly licensed photographs; credits in <a href="ASSETS.md">ASSETS.md</a>.</sub>
+</p>
+
+**The switch is the show.**
+
+- **Into SANDEVISTAN:** a time-dilation shockwave rips through a still of your actual
+  screen. Chromatic aberration and afterimages build until the frame collapses into a
+  single white-hot line, which tears open on the fully powered desktop.
+- **Into STEALTH:** the colour drains from the edges inward, and the screen powers
+  down as a grid of systems going dark one cell at a time, then fades back up through
+  an ordered dither.
+- **Underneath:** each direction has its own synthesised sound. A HUD reads out the
+  machine before and after, using **measured** values only: refresh rate, profile, GPU
+  power state, CPU temperature and battery draw.
+
+Your windows, workspaces and running apps are never touched.
+
+### Not a power-profile switcher
+
+A power-profile switcher changes one setting. SANDEVISTAN changes the whole
+personality of the machine at once, and makes the change something you feel:
+
+| | a profile switcher | SANDEVISTAN |
+|---|---|---|
+| power profile | ✓ | ✓ |
+| panel refresh rate, discrete-GPU power, backlight, wallpaper motion | | ✓ |
+| theme, window motion and borders, the desktop's whole look | | ✓ |
+| follows the power cable, with manual overrides | sometimes | ✓ |
+| a transition you'd show someone | | ✓ |
+| tells you what actually changed, measured | | ✓ |
 
 ## Install
 
-Requires **Omarchy 4.x** (Hyprland with Lua config, the Quickshell-based Omarchy
-shell), Python 3.11+ and `python-gobject`. Both ship with Omarchy.
+Requires **Omarchy 4.x**, which provides Hyprland with Lua config, the Omarchy shell,
+Python 3.11+ and python-gobject.
 
 ```bash
-git clone https://github.com/OWNER/sandevistan.git   # placeholder until published
-cd sandevistan
-./install.sh            # shows exactly what it will change, then asks
+git clone https://github.com/OWNER/omarchy-sandevistan.git   # OWNER: set at publication
+cd omarchy-sandevistan
+./install.sh              # shows exactly what it will change, then asks
 ```
 
-The installer only works at user level and never needs root. It checks your
-environment first, prints its plan, backs up every file it edits and refuses to guess
-when something looks off. It won't overwrite a theme of yours that happens to be
-called `stealth`. It won't take a keyboard shortcut that's already in use. If no theme
-called `sandevistan` is installed, Sandevistan mode keeps your current theme.
+It installs:
+
+- the `sdvctl` command;
+- a small event daemon (a user service);
+- an Omarchy shell plugin for the transition and the bar indicator;
+- the **SANDEVISTAN** and **STEALTH** themes;
+- two shortcuts.
+
+**What it won't do:**
+
+- It never needs root.
+- It never overwrites a file it didn't create. Your own themes, shortcuts and
+  config are respected (see [What the installer guarantees](#what-the-installer-guarantees)).
 
 ```
---dry-run              show the plan, change nothing
---bind-toggle "SUPER + CTRL + ALT + S"   --bind-auto "SUPER + SHIFT + CTRL + S"
---no-bindings  --no-bar  --no-theme  --yes
+./install.sh --dry-run         show the plan, change nothing
+  --no-themes                  keep your own themes (Sandevistan uses your current one)
+  --no-bindings  --no-bar      skip the shortcuts / the bar indicator
+  --bind-toggle "SUPER + CTRL + ALT + S"   --bind-auto "SUPER + SHIFT + CTRL + S"
 ```
 
-**Update:** `git pull && ./install.sh`. Your config and state are kept.
+**Update:** `git pull && ./install.sh`. Your config is kept, and so is any change
+you made to a bundled theme.
 
-**Optional, for hybrid-graphics laptops:** `sdvctl setup-gpu` (asks for sudo, then
-needs a reboot). See [GPU power management](#gpu-power-management).
-
-## Quick start
+### First steps
 
 ```bash
-sdvctl doctor                  # what your machine supports
-sdvctl preview stealth         # watch a transition; nothing changes
-sdvctl toggle                  # the real thing
+sdvctl preview stealth      # watch the transition; nothing changes
+sdvctl toggle               # the real thing. Or: Super + Ctrl + Alt + S
+sdvctl doctor               # what your machine supports
 ```
 
 ## Controls
@@ -104,215 +127,239 @@ sdvctl toggle                  # the real thing
 | | |
 |---|---|
 | <kbd>Super</kbd> <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>S</kbd> | switch modes |
-| <kbd>Super</kbd> <kbd>Shift</kbd> <kbd>Ctrl</kbd> <kbd>S</kbd> | automatic switching on/off |
-| bar indicator (bolt / incognito) | click: switch · middle-click: auto · right-click: live telemetry |
+| <kbd>Super</kbd> <kbd>Shift</kbd> <kbd>Ctrl</kbd> <kbd>S</kbd> | automatic switching on / off |
+| bar indicator | click: switch · middle-click: auto · right-click: live telemetry |
+
+**Automatic switching** is on by default. When you plug in you go to SANDEVISTAN; on
+battery you go to STEALTH.
+
+- **Overrides:** switching by hand overrides that until the power source next
+  changes.
+- **Hold a mode:** `sdvctl set <mode> --hold` turns automatic switching off.
 
 ```
-sdvctl status [--json|--short]        mode, policy and measured telemetry
-sdvctl set sandevistan|stealth        [--no-anim] [--anim] [--hold] [--force]
-sdvctl toggle                         switch to the other mode
-sdvctl auto on|off|toggle|status      follow AC power
-sdvctl preview sandevistan|stealth    play a transition, change nothing
-sdvctl telemetry [--json]             one line of measured state
-sdvctl config show|path|check|edit|reset|get KEY|set KEY VALUE
-sdvctl doctor                         capabilities and integration
-sdvctl recover [MODE]                 drop any overlay, re-apply a mode cleanly
-sdvctl setup-gpu | remove-gpu         optional root setup for dGPU power management
-sdvctl version
+sdvctl status [--json]                mode, policy, measured telemetry
+sdvctl set sandevistan|stealth        [--no-anim] [--hold] [--force]
+sdvctl toggle | preview MODE          switch / watch a transition without changing anything
+sdvctl auto on|off|toggle|status
+sdvctl config show|edit|check|get KEY|set KEY VALUE|reset
+sdvctl doctor | recover [MODE] | version
+sdvctl setup-gpu | remove-gpu         optional, see Security
 ```
 
-**Automatic switching:** on AC → Sandevistan, on battery → Stealth. A manual switch
-against that is an *override*: it lasts until the power source next changes, or until
-you reboot. `--hold` turns automatic switching off instead.
+## Make it yours
 
-## Configuration
+The defaults are opinionated, and everything is configurable.
+`sdvctl config edit` opens `~/.config/sandevistan/config.toml`. `sdvctl config set`
+changes one value and keeps your comments. An invalid value falls back to its default
+with a warning, so a typo never breaks a switch.
 
-`~/.config/sandevistan/config.toml`. Edit it with `sdvctl config edit`, or set single
-values with `sdvctl config set KEY VALUE`, which keeps your comments. An invalid value
-falls back to its default with a warning (`sdvctl config check`), so nothing breaks
-over a typo.
+<details open>
+<summary><b>Per mode</b>: <code>[sandevistan]</code> and <code>[stealth]</code></summary>
+
+| key | default (sandevistan / stealth) | |
+|---|---|---|
+| `name`, `tagline` | `SANDEVISTAN` / `STEALTH`, Japanese taglines | what the HUD and bar call the mode |
+| `theme` | `sandevistan` / `stealth` | any Omarchy theme; `""` leaves the theme alone |
+| `refresh` | `max` / `60` | `max`, `min`, a rate in Hz, or `""` |
+| `profile` | `performance` / `power-saver` | or `""` |
+| `gpu` | `on` / `auto` | discrete GPU held awake / free to power off / `""` |
+| `brightness` | `""` | backlight percent, or `""` to leave it |
+| `wallpaper_motion` | `true` / `false` | play or pause animated wallpapers |
+| `look` | `true` | the mode's window motion and borders; `false` keeps yours |
+</details>
+
+<details>
+<summary><b>General</b>: <code>[general]</code></summary>
 
 | key | default | |
 |---|---|---|
-| `general.auto` | `true` | follow AC power |
-| `general.animate` / `animate_on_auto` | `true` / `true` | play the transition on manual / automatic switches |
-| `general.reduced_motion` | `false` | a calm fade instead of distortion; no flicker, no glyph scramble |
-| `general.speed` | `1.0` | transition speed, `0.5`–`2.0` |
-| `general.sound` / `volume` | `true` / `0.55` | sound design, volume `0.0`–`1.5` |
-| `general.display` | `"internal"` | whose refresh rate changes: `"internal"`, `"all"`, or a monitor name such as `"DP-1"` |
-| `general.hud_host` | `false` | show your machine's model name in the HUD |
-| `general.hud_font` | `""` | HUD font (default JetBrainsMono Nerd Font) |
-| `<mode>.name` / `tagline` | `"SANDEVISTAN"`, … | what the HUD and bar call the mode |
-| `<mode>.theme` | `"sandevistan"` / `"stealth"` | any Omarchy theme; `""` leaves the theme alone |
-| `<mode>.refresh` | `"max"` / `60` | `"max"`, `"min"`, Hz (nearest advertised rate), or `""` |
-| `<mode>.profile` | `"performance"` / `"power-saver"` | power-profiles-daemon profile, or `""` |
-| `<mode>.gpu` | `"on"` / `"auto"` | hybrid-graphics dGPU: held awake / may power off / `""` |
-| `<mode>.brightness` | `""` | backlight percent, or `""` to leave it alone |
-| `<mode>.wallpaper_motion` | `true` / `false` | play or pause Omarchy's video wallpapers (owe) |
-| `<mode>.look` | `true` | the mode's Hyprland motion and borders; `false` keeps yours |
-
-The transition is skipped automatically when Omarchy's animations are off
-(`omarchy toggle animations`), when the screen is locked, or when the displays are off.
-
-<details>
-<summary>Examples</summary>
+| `auto` | `true` | follow the power cable |
+| `animate`, `animate_on_auto` | `true`, `true` | the transition, for manual / automatic switches |
+| `speed` | `1.0` | transition speed, `0.5` to `2.0` |
+| `sound`, `volume` | `true`, `0.55` | sound design |
+| `reduced_motion` | `false` | see [Accessibility](#accessibility) |
+| `display` | `"internal"` | whose refresh rate to change: `internal`, `all`, or a monitor name |
+| `hud_host` | `false` | show the machine's model name in the HUD |
+| `hud_font` | `""` | HUD font (default JetBrainsMono Nerd Font) |
+</details>
 
 ```bash
-# Just the visual transformation: no power management at all
-for m in sandevistan stealth; do
-  sdvctl config set $m.profile "" ; sdvctl config set $m.gpu "" ; sdvctl config set $m.refresh ""
+sdvctl config set stealth.theme tokyo-night      # your own theme for a mode
+sdvctl config set stealth.name GHOST             # your own names
+for m in sandevistan stealth; do                  # just the look, no power management
+  sdvctl config set $m.profile ""; sdvctl config set $m.gpu ""; sdvctl config set $m.refresh ""
 done
-
-# Desktop with a 144 Hz monitor: slow it to 60 in Stealth
-sdvctl config set general.display DP-1
-
-# Your own names
-sdvctl config set stealth.name GHOST
-sdvctl config set stealth.tagline "QUIET RUNNING"
-
-# Calmer
-sdvctl config set general.reduced_motion true
 ```
-</details>
+
+**The bundled themes are yours to edit.** Change the colours or swap the wallpapers in
+`~/.config/omarchy/themes/sandevistan`. Updates keep every file you changed, added or
+deleted.
+
+## Accessibility
+
+- **`reduced_motion = true`** swaps both transitions for a short, calm fade. There's no
+  distortion, no flashing, no flicker and no glyph scramble. The HUD still reports
+  what changed.
+- **Animations off in Omarchy** (`omarchy toggle animations`) skips the transition
+  entirely, and so does `animate = false`.
+- **The transition is never shown over a locked screen**, or when the displays are off.
+- **`sound = false`**, or adjust `volume`. Nothing depends on hearing the sound.
+- **`speed`** slows the transition down (to `0.5`) or speeds it up.
 
 ## Compatibility
 
-What has actually been verified, and what hasn't:
+What has actually been tested, and how:
 
 | | status |
 |---|---|
-| Omarchy 4.6 · Hyprland 0.57 (Lua config) · Arch | **verified** |
-| Intel Meteor Lake laptop + NVIDIA RTX 4060 (hybrid), 60/165 Hz eDP panel, ×1.6 scaling | **verified on hardware**: manual and automatic switching in both directions, transitions, telemetry |
-| Laptops without a dGPU, desktops without a battery, AMD CPUs | **expected to work, not yet tested on hardware.** GPU steps are skipped when there's no hybrid dGPU; a machine with no battery counts as always on AC; CPU temperature supports k10temp. Covered by the automated tests with simulated hardware. |
-| AMD discrete GPUs in hybrid laptops | **untested.** Detected, and their runtime-PM policy is switched; `setup-gpu` supports them without the NVIDIA-only driver option |
-| External monitors | left alone by default; `general.display` opts in. The HUD appears on the internal panel, or else the focused monitor |
-| Single-GPU systems (including NVIDIA-only desktops) | the GPU is **never** managed: it drives your screens |
+| Omarchy 4.6, Hyprland 0.57 (Lua config), Arch | **verified on hardware** |
+| Hybrid-graphics laptop (Intel + NVIDIA), 60/165 Hz panel, fractional scaling | **verified on hardware**: manual and automatic switching both ways, transitions, telemetry, the bar |
+| Laptops without a discrete GPU; desktops; AMD CPUs; external monitors; USB-C charging; no power-profiles-daemon | **tested in simulation** (automated tests with a simulated system), **not yet on real hardware**. Reports welcome: there's an issue template for it. |
+| AMD discrete GPUs in hybrid laptops | **untested** |
 | Omarchy 3.x (hyprlang config), other distros, other compositors | **not supported** |
 
-Optional tools: `pw-play` or `paplay` (sound), `powerprofilesctl` (profiles),
-`brightnessctl` (brightness), `owe` (wallpaper motion). Without one, that feature is
-skipped. The HUD's Japanese taglines need a CJK font such as `noto-fonts-cjk`.
+**It adapts to what the machine has.** Every capability is detected at run time, and
+whatever is missing is skipped while the rest still works:
+
+- **No discrete GPU:** the GPU step is skipped.
+- **No battery:** the machine counts as always on AC.
+- **One refresh rate:** nothing to switch, so that step is skipped.
+- **No power-profiles-daemon:** profiles are left alone.
+- **Optional tools:** without `pw-play` or `paplay` there's no sound; without
+  `brightnessctl` there's no brightness control.
+- **Japanese taglines:** need a CJK font, such as `noto-fonts-cjk`.
+- **Your GPU:** a GPU that drives your screens is never powered down.
 
 ## How it works
 
 ```
- keyboard / bar / AC unplug ──► sdvctl ──► lock ──► begin ──► Omarchy shell plugin
-                                  │                            ├ captures each screen
-                                  │                            ├ charge → cover (shader)
-                                  │  profile · dGPU            │
-                                  │  ── waits for "covered" ──►│
-                                  │  refresh · brightness · wallpaper · theme · Hyprland look
-                                  └──► reveal(measured values) ──► reveal over the live desktop
- sdvd (user unit): UPower OnBattery · logind resume · Hyprland monitor hotplug ──► sdvctl
+ keystroke · bar · power cable ──► sdvctl ──► lock ──► shell plugin: capture screen → charge → cover
+                                    │  profile, discrete GPU         │
+                                    │  ── waits until covered ──►    │
+                                    │  refresh rate, brightness, wallpaper, theme, window look
+                                    └──► measured result ──────────► reveal
+ sdvd (user service): power source · resume from sleep · monitor hotplug · login ──► sdvctl
 ```
+
+- **All the disruptive work happens under full cover.** That covers the modeset, the
+  theme reload and the Hyprland reload. You never see a flicker of it.
+- **Each step is isolated**, so one failing step can't block the others. A failed
+  step shows ✕ in the HUD and is named in a notification.
+- **Switches are serialised.** A shortcut pressed mid-transition is dropped; a power
+  event waits its turn and is never lost.
+- **Failsafes:** a screen that can't be captured is skipped after 450 ms, and a cover
+  held longer than 16 s reveals itself. `sdvctl recover` aborts at once.
+- **Idle cost:** the daemon is event-driven and never polls, and the overlay exists
+  only during a transition.
+- **Persistence:** the mode survives reboots. At login, after resume and on monitor
+  hotplug, the daemon puts back anything that drifted.
+- **Omarchy-native:** it uses Omarchy's own commands for monitors, themes and plugins,
+  and loads one marked line into `hyprland.lua`. No Omarchy file is modified.
 
 | | |
 |---|---|
-| `lib/sdv/core.py` | config + validation, state, capability detection, the switch |
-| `lib/sdv/cli.py` | `sdvctl` |
-| `lib/sdv/daemon.py` | `sdvd`: event-driven, runs `sdvctl` for each event and holds no hardware state itself |
-| `plugin/` | the Omarchy shell plugin `sandevistan.core`: transition state machine with failsafes, per-screen overlay, HUD, bar indicator |
-| `shaders/*.frag` | the two transitions (compiled to `plugin/shaders/*.qsb`) |
-| `hypr/sandevistan-mode.lua` | each mode's Hyprland motion and borders, loaded by one marked line in `hyprland.lua` |
-| `themes/stealth/` | the Stealth theme |
-| `system/` | the only root parts, used by `sdvctl setup-gpu` |
+| `lib/sdv/` | `core.py`: config, detection, the switch. `cli.py`: `sdvctl`. `daemon.py`: `sdvd`. `themes.py`: bundled-theme ownership. |
+| `plugin/` | the shell plugin `sandevistan.core`: transition state machine, overlay, HUD, bar indicator |
+| `shaders/` | the two transitions (GLSL) |
+| `themes/` | the bundled themes; `tools/make-backgrounds.sh` rebuilds their wallpapers from source |
 
-**Source of truth:** `~/.local/state/sandevistan/state.json`. The refresh rate persists
-through Omarchy's per-monitor settings and the theme through Omarchy's theme state,
-so a reboot keeps everything. `sdvd` reconciles at login, after resume and on hotplug.
+## What the installer guarantees
 
-**Failsafes:** a screen that can't be captured is skipped after 450 ms. A cover held
-longer than 16 s reveals itself. `sdvctl recover` aborts at once. Every step of a
-switch is isolated, so one failing step never blocks the others. Switches are
-serialised by a lock. A hotkey pressed mid-transition is dropped. A power event waits
-its turn, so it's never lost.
+- **Shows its plan first** (`--dry-run` to see only that), and asks before changing
+  anything.
+- **Backs up every file it edits**, and edits only marked blocks.
+- **Checks shortcuts first:** a shortcut you already use is skipped and explained.
+- **Theme names:** if you already have a theme called `sandevistan` or `stealth`, the
+  bundled one goes beside it as `sandevistan-sdv` or `stealth-sdv`. Yours is never
+  touched.
+- **Bundled-theme files are tracked by checksum:**
+  - updates replace only files you haven't changed;
+  - your edits, additions and deletions stay as you left them;
+  - the installer tells you what it kept.
+- **Reloads Hyprland and checks for errors.** If any appear, it restores your files
+  from the backup on its own.
 
-**Processes using the dGPU** are found from `/proc`, because asking the driver would
-wake it. They are named in the HUD and never touched.
+## Security
 
-### Performance
+- **Everything runs as your user.** That covers the installer, `sdvctl`, the daemon (a
+  user service) and the shell plugin. There's no network access at run time.
+- **The only privileged step is optional:** `sdvctl setup-gpu`, on hybrid-graphics
+  laptops, so STEALTH can power the discrete GPU off.
+  - **What it does:** prints the script, asks, and then runs exactly those bytes
+    through `sudo`. It installs one udev rule that makes that GPU's
+    `power/control` attribute writable by the `wheel` group. On NVIDIA it also adds
+    the driver's runtime-power-management option.
+  - **What it won't do:** it installs no services, and it refuses on single-GPU
+    machines.
+  - **Undo:** `sdvctl remove-gpu`.
+- **Process names in the HUD:** processes keeping the discrete GPU awake are named in
+  the HUD, as plain text. They are never signalled.
 
-- **Idle:** the plugin's bar indicator watches one file, and the daemon blocks on D-Bus
-  and the Hyprland event socket.
-- **During a switch:** one fullscreen shader per screen, for about 2 s.
-- **Typical times** on the verified machine: a switch takes 2.1–2.5 s with the
-  transition and 1.3–2.0 s without it. Most of that is Omarchy's own theme reload.
-- **Stealth's real saving** comes from the panel's refresh rate, the power profile and
-  the dGPU, not from the theme. Check it on your machine with `sdvctl status` on
-  battery.
-
-## GPU power management
-
-On hybrid-graphics laptops, Stealth lets the discrete GPU power off when idle, and
-Sandevistan keeps it awake to avoid wake-up latency. Both require that your user can
-write the dGPU's `power/control`. `sdvctl setup-gpu` sets that up once:
-
-- **What it does:**
-  - shows you the script, then runs exactly those bytes with `sudo`;
-  - installs a udev rule for that one attribute of that one device;
-  - for NVIDIA, adds `NVreg_DynamicPowerManagement=0x02` and rebuilds the initramfs.
-- **What it won't do:** it installs no services, and it refuses to run on single-GPU
-  machines.
-- **Undo:** `sdvctl remove-gpu`.
-
-Wayland compositors keep the dGPU's device node open on multi-GPU systems. Whether
-your dGPU actually reaches D3cold with a handle open depends on the driver.
-`sdvctl status` on battery shows what really happens.
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Troubleshooting
 
-| symptom | |
+| | |
 |---|---|
-| anything | `sdvctl doctor`; log in `~/.local/state/sandevistan/sandevistan.log`; daemon: `journalctl --user -u sandevistan` |
-| screen stuck under the overlay | it uncovers itself within 16 s; or `sdvctl recover` |
-| "partially applied" notification | `sdvctl status` names the step; `sdvctl recover` re-applies cleanly |
-| no transition, switch still works | overlay not loaded: `omarchy plugin enable sandevistan.core` |
-| refresh rate snaps back | `omarchy_monitor_panel_settings = false` in your monitors config disables Omarchy's per-panel persistence |
+| anything | `sdvctl doctor`; log: `~/.local/state/sandevistan/sandevistan.log`; daemon: `journalctl --user -u sandevistan` |
+| screen stuck under the overlay | it reveals itself within 16 s; or `sdvctl recover` |
+| "partially applied" | `sdvctl status` names the step; `sdvctl recover` re-applies cleanly |
+| no transition, but switching works | `omarchy plugin enable sandevistan.core` |
 | config typo | `sdvctl config check` |
 
 ### Known limitations
 
-- **Omarchy's power profile:** Omarchy re-applies its own per-power-source profile on
-  plug and unplug. `sdvd` runs after it and re-checks the profile at the end of a
-  switch, so the mode wins.
-- **Theme intro:** a theme with an intro animation may play part of it after the reveal.
-- **Mirrored displays:** a monitor that mirrors another has no capture of its own; its
-  transition plays without the captured still.
-- **Untested:** rotated panels, and multi-GPU setups where screencopy fails.
+- **Theme intros:** a theme with an intro animation (some of Omarchy's stock themes
+  have one) plays it after the reveal. The bundled themes have none. Omarchy's
+  background-intros setting turns intros off.
+- **Monitor panel settings off:** with `omarchy_monitor_panel_settings = false` in
+  `monitors.lua`, the refresh rate is re-applied after each switch and at login, but a
+  manual `hyprctl reload` reverts it until the next switch.
+- **Power profiles on plug/unplug:** Omarchy sets its own per-power-source profile when
+  you plug in or unplug. SANDEVISTAN runs after it and puts the mode's profile back.
+- **Mirrored monitors:** they play the transition without a captured still.
+- **Discrete GPU power:** whether your discrete GPU reaches full power-off while the
+  compositor holds it open depends on the driver. `sdvctl status` on battery shows
+  what really happens.
 
 ## Uninstall
 
 ```bash
 sdvctl remove-gpu                                   # only if you ran setup-gpu
-~/.local/share/sandevistan/uninstall.sh             # keeps your config, the Stealth theme, backups
+~/.local/share/sandevistan/uninstall.sh             # keeps config, bundled themes, backups
 ~/.local/share/sandevistan/uninstall.sh --purge     # removes those too
 ```
 
-The uninstaller first switches to your AC mode, which is your own theme by default. It
-then removes exactly the blocks it added, so your Hyprland files come back byte for
-byte. It disables the plugin through Omarchy, and refuses to run while root-owned GPU
-files are still installed. Backups stay in `~/.local/share/sandevistan/backups/`.
+- **Puts your theme back:** it restores the theme you had before installing.
+- **Hyprland files:** it removes exactly the blocks it added, so they return byte for
+  byte.
+- **Plugin:** it disables the plugin through Omarchy.
+- **`--purge`:** removes the bundled themes' files except any you changed or added.
 
 ## Contributing
 
-Bug reports with `sdvctl doctor` output are the most useful thing you can send,
-especially from hardware listed as untested above. See
-[CONTRIBUTING.md](CONTRIBUTING.md). Security issues: [SECURITY.md](SECURITY.md).
+The most useful contribution right now is a hardware report from a machine unlike the
+verified one (there's an issue template for it). See [CONTRIBUTING.md](CONTRIBUTING.md).
+`tests/run.sh` runs everything CI runs, against a simulated system, and touches
+nothing real.
 
-```bash
-tests/run.sh        # unit tests (simulated hardware) + installer sandbox; touches nothing real
-```
+## License, assets and the name
 
-## License and acknowledgments
+- **Code and original assets:** [MIT](LICENSE). That covers the shaders, the
+  synthesised sound design, the palettes, the HUD artwork and the banner.
+- **The bundled wallpapers:** made from openly licensed photographs (CC0, CC BY,
+  CC BY-SA, public domain), which keep their own licenses. Attribution is in
+  [ASSETS.md](ASSETS.md) and travels with each installed theme as `CREDITS.md`.
 
-License: **to be decided before the first release** (see the release notes in
-CONTRIBUTING.md). The shaders, sound design (`tools/make-sounds.py`), Stealth
-wallpapers (`tools/make-wallpapers.py`) and banner are original to this project, and
-generated or written from its own source.
+**SANDEVISTAN is an unofficial, free, non-commercial fan work. It is not approved or
+endorsed by CD PROJEKT RED or R. Talsorian Games.**
+
+- "Sandevistan" is a term from the Cyberpunk universe created by R. Talsorian Games.
+- Cyberpunk, Cyberpunk 2077 and Cyberpunk: Edgerunners are trademarks of
+  CD PROJEKT S.A.
+- This project contains no game assets, logos, audio, fonts or characters, and is not
+  affiliated with either company.
 
 Built on [Omarchy](https://omarchy.org), [Hyprland](https://hyprland.org) and
 [Quickshell](https://quickshell.outfoxxed.me).
-
-*"Sandevistan" names a fictional cyberware implant from the Cyberpunk tabletop and
-video game franchise. This is an independent fan-made project, and is not affiliated
-with or endorsed by R. Talsorian Games or CD PROJEKT RED.*
