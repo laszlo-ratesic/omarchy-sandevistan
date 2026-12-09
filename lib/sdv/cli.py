@@ -275,12 +275,24 @@ def cmd_config(a) -> int:
         print("config ok" if not warnings else f"{len(warnings)} problem(s); invalid values fall back to defaults")
         return 0 if not warnings else 1
     if a.action == "reset":
+        section = a.key
+        if section is not None and section not in core.DEFAULT_CONFIG:
+            print(f"reset takes no argument, or one of: {', '.join(core.DEFAULT_CONFIG)}", file=sys.stderr)
+            return 2
         if core.CONFIG_FILE.exists():
             bak = core.CONFIG_FILE.with_name(f"config.toml.{time.strftime('%Y%m%d-%H%M%S')}.bak")
             shutil.copy2(core.CONFIG_FILE, bak)
             print(f"previous config saved as {bak}")
-        core.save_config(core.DEFAULT_CONFIG)
+        if section:
+            # One section, key by key: the rest of the file stays as it is.
+            changed = core.reset_section(section)
+            print(f"[{section}] reset to defaults" + (f": {', '.join(changed)}" if changed else " (already)"))
+            return 0
+        core.save_config(core.signature_defaults())
         print("config reset to defaults")
+        return 0
+    if a.action == "show" and getattr(a, "json", False):
+        print(json.dumps(core.config_view(), indent=2, ensure_ascii=False))
         return 0
     if a.action in (None, "show", "edit"):
         if not core.CONFIG_FILE.exists():
@@ -364,71 +376,91 @@ def cmd_recover(a) -> int:
     return 0 if res.ok else 1
 
 
-def _check(ok, label, detail="", warn=False) -> bool:
-    mark = f"{CYAN}✓{R}" if ok else (f"{ORANGE}!{R}" if warn else f"{RED}✕{R}")
-    print(f"  {mark} {label}" + (f"  {DIM}{detail}{R}" if detail else ""))
-    return ok or warn
-
-
 def cmd_doctor(a) -> int:
     """Hard failures (✕) break the experience; warnings (!) only disable a
     feature, and the rest keeps working."""
-    ok = True
     cfg, warnings = core.load_config_checked()
+    checks = core.doctor_checks(cfg, warnings)
+    ok = not any(c["status"] == "fail" for c in checks)
+    if getattr(a, "json", False):
+        print(json.dumps({"version": core.VERSION, "ok": ok, "log": str(core.LOG_FILE), "checks": checks}, indent=2))
+        return 0 if ok else 1
     print(f"{BOLD}SANDEVISTAN / STEALTH {core.VERSION} doctor{R}")
-
-    print(f"{DIM}integration{R}")
-    ok &= _check(core.overlay_available(), "transition overlay in the shell",
-                 "" if core.overlay_available() else f"plugin {core.PLUGIN_ID} not loaded: omarchy plugin enable {core.PLUGIN_ID}")
-    rc, out = core.run(["systemctl", "--user", "is-active", "sandevistan.service"])
-    ok &= _check(out == "active", "sdvd daemon", out)
-    hypr = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "hypr"
-    hl = (hypr / "hyprland.lua").read_text() if (hypr / "hyprland.lua").exists() else ""
-    ok &= _check((hypr / "sandevistan-mode.lua").exists() and "sandevistan-mode.lua" in hl, "Hyprland look module")
-    rc, out = core.run(["hyprctl", "configerrors"])
-    ok &= _check(not out.strip() or out.strip().lower() == "no errors", "Hyprland config clean", out.strip()[:120])
-    ok &= _check(not warnings, "config valid", "; ".join(warnings)[:160] + (" (sdvctl config check)" if warnings else ""), warn=True)
-
-    print(f"{DIM}capabilities (a missing one only disables that feature){R}")
-    mons = core.target_monitors(cfg["general"]["display"])
-    if mons:
-        for mon in mons:
-            rates = sorted({float(m.split('@')[1][:-2]) for m in mon.get("availableModes", [])
-                            if m.startswith(f"{mon['width']}x{mon['height']}@")})
-            _check(len(rates) > 1, f"display {mon['name']}", "rates: " + ", ".join(f"{r:g}" for r in rates) + " Hz"
-                   + ("" if len(rates) > 1 else " (single rate: refresh switching does nothing)"), warn=True)
-    else:
-        _check(False, "managed display", f"none active for display = {cfg['general']['display']!r} (desktop or clamshell?)", warn=True)
-    if core.panel_settings_disabled():
-        _check(False, "monitor panel settings", "off in hypr/monitors.lua: a refresh change is re-applied after each "
-               "switch and at login, but a manual `hyprctl reload` reverts it", warn=True)
-    offered = core.available_profiles()
-    _check(offered is not None, "power profiles", " ".join(offered) if offered else "power-profiles-daemon not running", warn=True)
-    if core.has_battery():
-        _check(core.on_ac() is not None, "power source", "AC" if core.on_ac() else "battery")
-    else:
-        _check(False, "battery", "none: automatic switching keeps the machine in its AC mode", warn=True)
-    gpu = core.find_gpu()
-    if gpu:
-        _check(True, f"hybrid graphics: {gpu.name}", f"{gpu.address} · {gpu.describe()} · control={gpu.control()}")
-        if gpu.nvidia:
-            rtd3 = gpu.rtd3()
-            _check(rtd3.lower().startswith("enabled"), "runtime D3", rtd3 + ("" if rtd3.lower().startswith("enabled")
-                   else "  → sdvctl setup-gpu, then reboot"), warn=True)
-        _check(gpu.writable(), "dGPU power policy switchable", "" if gpu.writable() else "→ sdvctl setup-gpu", warn=True)
-        holders = core.gpu_holders(gpu)
-        _check(not holders, "dGPU free of app workloads", ", ".join(f"{h['name']}({h['pid']})" for h in holders), warn=True)
-    else:
-        _check(True, "no hybrid-graphics dGPU", "GPU steps are skipped")
-    for mode in MODES:
-        th = cfg[mode]["theme"]
-        if th:
-            _check(core.theme_exists(th), f"{name(cfg, mode)} theme {th!r}",
-                   "" if core.theme_exists(th) else "not installed: the theme is left alone", warn=True)
-    for tool, what in (("pw-play", "sound"), ("brightnessctl", "brightness"), ("owe", "wallpaper motion")):
-        _check(shutil.which(tool) is not None, f"{tool}", f"for {what}" + ("" if shutil.which(tool) else ": not installed, skipped"), warn=True)
+    heads = {"integration": "integration", "capabilities": "capabilities (a missing one only disables that feature)"}
+    group = None
+    for c in checks:
+        if c["group"] != group:
+            group = c["group"]
+            print(f"{DIM}{heads.get(group, group)}{R}")
+        mark = {"ok": f"{CYAN}✓{R}", "warn": f"{ORANGE}!{R}", "fail": f"{RED}✕{R}"}[c["status"]]
+        print(f"  {mark} {c['label']}" + (f"  {DIM}{c['detail']}{R}" if c["detail"] else ""))
     print(f"  {DIM}log: {core.LOG_FILE}{R}")
     return 0 if ok else 1
+
+
+def cmd_capabilities(a) -> int:
+    caps = core.capabilities()
+    if a.json:
+        print(json.dumps(caps, indent=2))
+        return 0
+    for d in caps["displays"]:
+        print(f"display  {d['name']}{' (internal)' if d['internal'] else ''} {d['width']}×{d['height']} @ {d['hz']:g} Hz, "
+              f"rates {', '.join(f'{r:g}' for r in d['rates'])}{' · managed' if d['managed'] else ''}")
+    print(f"profiles {' '.join(caps['profiles']) if caps['profiles'] else 'unavailable'}")
+    g = caps["gpu"]
+    print(f"dGPU     {g['name']} · {g['control']} · {g['runtime']} · RTD3 {g['rtd3']} · "
+          f"{'switchable' if g['writable'] else 'needs sdvctl setup-gpu'}" if g else "dGPU     none")
+    print(f"battery  {'yes' if caps['battery'] else 'no'} · backlight {'yes' if caps['backlight'] else 'no'}")
+    print("tools    " + ", ".join(f"{k} {'✓' if v else '✕'}" for k, v in caps["tools"].items()))
+    return 0
+
+
+def cmd_themes(a) -> int:
+    themes = core.themes()
+    if a.thumbs:
+        for t in themes:
+            t["thumb"] = core.make_thumb(t["image"]) if t["image"] else ""
+    if a.json:
+        print(json.dumps(themes, ensure_ascii=False))
+        return 0
+    for t in themes:
+        tag = f"  [{t['bundled']}]" if t["bundled"] else ""
+        print(f"{'*' if t['current'] else ' '} {t['name']}{tag}  {DIM}{t['source']}{R}")
+    return 0
+
+
+def cmd_report(a) -> int:
+    text = core.report()
+    if a.copy:
+        if not shutil.which("wl-copy"):
+            print("wl-copy not installed; printing instead", file=sys.stderr)
+        else:
+            p = subprocess.run(["wl-copy", "--type", "text/plain"], input=text, text=True, timeout=5)
+            if p.returncode == 0:
+                print("sanitized report copied to the clipboard")
+                return 0
+            print("wl-copy failed; printing instead", file=sys.stderr)
+    print(text, end="")
+    return 0
+
+
+def cmd_panel(a) -> int:
+    """Open, close or toggle CONTROL DECK in the Omarchy shell."""
+    if a.section and a.action != "open":
+        print("a section goes with open: sdvctl panel open modes", file=sys.stderr)
+        return 2
+    r = core.shell_call("sandevistan-deck", *(["show", a.section] if a.section else [a.action]), timeout=2.0)
+    if r is None:
+        print("CONTROL DECK didn't answer: the SANDEVISTAN shell plugin isn't loaded or failed to load "
+              f"(sdvctl doctor; omarchy plugin enable {core.PLUGIN_ID}; a just-updated plugin needs omarchy-restart-shell)",
+              file=sys.stderr)
+        return 1
+    if r.startswith("error"):
+        print(r, file=sys.stderr)
+        return 1
+    if not getattr(a, "quiet", False) and a.action == "status":
+        print(r)
+    return 0
 
 
 def _privileged(script: str, what: str) -> int:
@@ -525,10 +557,11 @@ def main(argv=None) -> int:
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_telemetry)
 
-    p = sub.add_parser("config", help="show | path | check | edit | reset | get KEY | set KEY VALUE")
+    p = sub.add_parser("config", help="show [--json] | path | check | edit | reset [SECTION] | get KEY | set KEY VALUE")
     p.add_argument("action", nargs="?", choices=("show", "path", "check", "edit", "reset", "get", "set"))
     p.add_argument("key", nargs="?")
     p.add_argument("value", nargs="?")
+    p.add_argument("--json", action="store_true", help="with show: values, defaults, allowed values and problems")
     p.set_defaults(fn=cmd_config)
 
     p = sub.add_parser("preview", help="play a transition without changing anything")
@@ -540,7 +573,27 @@ def main(argv=None) -> int:
     p.set_defaults(fn=cmd_recover)
 
     p = sub.add_parser("doctor", help="check capabilities and integration")
+    p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_doctor)
+
+    p = sub.add_parser("capabilities", help="what this machine supports (displays, profiles, dGPU, tools)")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_capabilities)
+
+    p = sub.add_parser("themes", help="installed Omarchy themes")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--thumbs", action="store_true", help="make small cached thumbnails (~/.cache/sandevistan)")
+    p.set_defaults(fn=cmd_themes)
+
+    p = sub.add_parser("report", help="a sanitized diagnostic report for a GitHub issue")
+    p.add_argument("--copy", action="store_true", help="copy it to the clipboard instead of printing")
+    p.set_defaults(fn=cmd_report)
+
+    p = sub.add_parser("panel", help="CONTROL DECK: open [SECTION] | close | toggle | status")
+    p.add_argument("action", nargs="?", default="toggle", choices=("open", "close", "toggle", "status"))
+    p.add_argument("section", nargs="?", choices=("overview", "modes", "effects", "system"))
+    p.add_argument("--quiet", "-q", action="store_true")
+    p.set_defaults(fn=cmd_panel)
 
     p = sub.add_parser("setup-gpu", help="one-time privileged setup for hybrid-graphics dGPU power management")
     p.set_defaults(fn=cmd_setup_gpu)

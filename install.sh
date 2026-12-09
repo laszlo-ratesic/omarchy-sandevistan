@@ -8,7 +8,9 @@
 #   --no-bindings         don't add keyboard shortcuts
 #   --bind-toggle COMBO   shortcut for switching   (default "SUPER + CTRL + ALT + S")
 #   --bind-auto COMBO     shortcut for auto on/off (default "SUPER + SHIFT + CTRL + S")
+#   --bind-deck COMBO     shortcut for CONTROL DECK (default "SUPER + SHIFT + CTRL + D")
 #   --no-bar              don't put the indicator on the bar
+#   --no-launcher         don't add CONTROL DECK to the app launcher and the Omarchy menu
 #   --no-themes           don't install the bundled Sandevistan and Stealth themes
 #
 # User-level only: nothing here needs root. Idempotent: run it again to update.
@@ -26,13 +28,17 @@ HYPR=$CONF/hypr
 PLUGINS=$CONF/omarchy/plugins
 THEMES=$CONF/omarchy/themes
 UNITS=$CONF/systemd/user
+APPS=${XDG_DATA_HOME:-$HOME/.local/share}/applications
+ICONS=${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps
+MENU_EXT=$CONF/omarchy/extensions/omarchy-menu.jsonc
 BACKUP=$DATA/backups/$(date +%Y%m%d-%H%M%S)
 MARK_BEGIN="-- >>> sandevistan >>>"
 MARK_END="-- <<< sandevistan <<<"
 
-YES=0 DRY=0 BINDINGS=1 BAR=1 THEME=1
+YES=0 DRY=0 BINDINGS=1 BAR=1 THEME=1 LAUNCHER=1
 BIND_TOGGLE="SUPER + CTRL + ALT + S"
 BIND_AUTO="SUPER + SHIFT + CTRL + S"
+BIND_DECK="SUPER + SHIFT + CTRL + D"
 while (($#)); do
   case $1 in
     --yes | -y) YES=1 ;;
@@ -40,9 +46,11 @@ while (($#)); do
     --no-bindings) BINDINGS=0 ;;
     --bind-toggle) BIND_TOGGLE=${2:?}; shift ;;
     --bind-auto) BIND_AUTO=${2:?}; shift ;;
+    --bind-deck) BIND_DECK=${2:?}; shift ;;
+    --no-launcher) LAUNCHER=0 ;;
     --no-bar) BAR=0 ;;
     --no-themes | --no-theme) THEME=0 ;;
-    -h | --help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
   shift
@@ -57,7 +65,7 @@ die() { printf '\033[38;2;255;92;92m✕\033[0m %s\n' "$*" >&2; exit 1; }
 inside_home() {
   case $1 in "$HOME"/?*) ;; *) die "refusing to touch $1 (outside \$HOME)" ;; esac
 }
-for p in "$DATA" "$CONF" "$STATE" "$BIN"; do inside_home "$p"; done
+for p in "$DATA" "$CONF" "$STATE" "$BIN" "$APPS" "$ICONS"; do inside_home "$p"; done
 [[ $HOME != *[\'\"\\]* ]] || die "\$HOME contains quote characters; not supported"
 
 # ---------------------------------------------------------------------------
@@ -117,10 +125,34 @@ for b in binds:
 print("free")
 PY
 }
-toggle_state=skip auto_state=skip
+toggle_state=skip auto_state=skip deck_state=skip
 if ((BINDINGS)); then
   toggle_state=$(check_combo "$BIND_TOGGLE" "Sandevistan / Stealth")
   auto_state=$(check_combo "$BIND_AUTO" "Sandevistan auto switching")
+  deck_state=$(check_combo "$BIND_DECK" "Sandevistan Control Deck")
+fi
+
+# The shell keeps a running plugin's file list and its keep-loaded service
+# from startup, so an update that adds plugin files or changes the service
+# only takes effect after the shell restarts (about a second; the desktop,
+# windows and lock state are untouched). Decided here, done at the end.
+shell_restart=0
+if [[ -d $PLUGINS/$PLUGIN_ID ]]; then
+  if ! diff -q <(cd "$PLUGINS/$PLUGIN_ID" && find . -type f | sort) <(cd "$SRC/plugin" && find . -type f | sort) >/dev/null ||
+    ! cmp -s "$PLUGINS/$PLUGIN_ID/Service.qml" "$SRC/plugin/Service.qml" ||
+    ! cmp -s "$PLUGINS/$PLUGIN_ID/DeckHost.qml" "$SRC/plugin/DeckHost.qml"; then
+    shell_restart=1
+  fi
+fi
+menu_state=skip
+if ((LAUNCHER)); then
+  if [[ -L $MENU_EXT ]] || { [[ -e $MENU_EXT ]] && [[ ! -f $MENU_EXT || ! -O $MENU_EXT ]]; }; then
+    menu_state="skipped: $MENU_EXT is not a plain file you own"
+  elif [[ -e $MENU_EXT ]] && ! grep -qx '[[:space:]]*{[[:space:]]*' "$MENU_EXT"; then
+    menu_state="skipped: no opening-brace line in $MENU_EXT"
+  else
+    menu_state=ok
+  fi
 fi
 
 # Bundled themes: where each would go, and what an update would change.
@@ -151,14 +183,21 @@ echo
 printf '\033[1mSANDEVISTAN / STEALTH %s\033[0m  ·  %s\n' "$VERSION" "${omarchy_version:+Omarchy $omarchy_version}"
 echo "This installs, for your user only (no root):"
 note "program        $DATA, commands sdvctl and sdvd in $BIN"
-note "shell plugin   $PLUGINS/$PLUGIN_ID (transition overlay + bar indicator)"
+note "shell plugin   $PLUGINS/$PLUGIN_ID (transition overlay, bar indicator, CONTROL DECK)"
+((shell_restart)) && note "               the Omarchy shell restarts once to load the new plugin files (about a second)"
 note "daemon         $UNITS/sandevistan.service (user unit: AC power, resume, monitor hotplug)"
 note "Hyprland       $HYPR/sandevistan-mode.lua, loaded by a marked block in hyprland.lua"
 if ((BINDINGS)); then
   note "shortcuts      $BIND_TOGGLE → switch ($toggle_state)"
   note "               $BIND_AUTO → auto on/off ($auto_state)"
+  note "               $BIND_DECK → CONTROL DECK ($deck_state)"
 else
   note "shortcuts      none (--no-bindings)"
+fi
+if ((LAUNCHER)); then
+  note "CONTROL DECK   app launcher entry in $APPS; Omarchy menu → Setup → Sandevistan ($menu_state)"
+else
+  note "CONTROL DECK   no launcher or menu entry (--no-launcher); open it with sdvctl panel"
 fi
 if ((THEME)); then
   note "themes         $(describe_theme sandevistan)"
@@ -215,9 +254,10 @@ stage=$(mktemp -d "$DATA/.install.XXXXXX")
 cp -R "$SRC/lib" "$SRC/system" "$SRC/plugin" "$stage/"
 cp "$SRC/bin/sdvctl" "$SRC/bin/sdvd" "$SRC/uninstall.sh" "$SRC/README.md" "$SRC/VERSION" "$stage/"
 cp "$SRC/lib/sdv/themes.py" "$stage/uninstall-themes.py" # uninstall.sh --purge needs it after lib/ is gone
+cp "$SRC/lib/sdv/menu.py" "$stage/uninstall-menu.py"     # and uninstall.sh needs this one for the menu entry
 find "$stage" -name __pycache__ -prune -exec rm -rf {} +
 chmod +x "$stage/sdvctl" "$stage/sdvd" "$stage/uninstall.sh"
-for item in lib system plugin sdvctl sdvd uninstall.sh uninstall-themes.py README.md VERSION; do
+for item in lib system plugin sdvctl sdvd uninstall.sh uninstall-themes.py uninstall-menu.py README.md VERSION; do
   rm -rf "${DATA:?}/$item"
   mv "$stage/$item" "$DATA/$item"
 done
@@ -271,8 +311,10 @@ if ((BINDINGS)); then
   body="-- SANDEVISTAN / STEALTH keyboard shortcuts (install.sh --bind-toggle/--bind-auto/--no-bindings)"
   [[ $toggle_state == free ]] && body+=$'\n'"o.bind(\"$BIND_TOGGLE\", \"Sandevistan / Stealth\", \"$BIN/sdvctl toggle\")"
   [[ $auto_state == free ]] && body+=$'\n'"o.bind(\"$BIND_AUTO\", \"Sandevistan auto switching\", \"$BIN/sdvctl auto toggle\")"
+  [[ $deck_state == free ]] && body+=$'\n'"o.bind(\"$BIND_DECK\", \"Sandevistan Control Deck\", \"$BIN/sdvctl panel toggle\")"
   [[ $toggle_state == free ]] || warn "switch shortcut not added: $BIND_TOGGLE is $toggle_state (choose another with --bind-toggle)"
   [[ $auto_state == free ]] || warn "auto shortcut not added: $BIND_AUTO is $auto_state (choose another with --bind-auto)"
+  [[ $deck_state == free ]] || warn "CONTROL DECK shortcut not added: $BIND_DECK is $deck_state (choose another with --bind-deck)"
   put_block "$HYPR/bindings.lua" "$body"
 fi
 
@@ -320,6 +362,33 @@ if ((!BAR)) && [[ -f $CONF/omarchy/shell.json ]]; then
   rm -f "$tmp"
 fi
 
+hot "CONTROL DECK access"
+deck_launcher=false deck_menu=false
+if ((LAUNCHER)); then
+  mkdir -p "$APPS" "$ICONS"
+  sed "s|@SDVCTL@|$BIN/sdvctl|" "$SRC/share/sandevistan-control-deck.desktop" >"$APPS/sandevistan-control-deck.desktop"
+  cp "$SRC/share/sandevistan-control-deck.svg" "$ICONS/sandevistan-control-deck.svg"
+  update-desktop-database "$APPS" >/dev/null 2>&1 || true
+  gtk-update-icon-cache -q "${ICONS%/scalable/apps}" >/dev/null 2>&1 || true
+  deck_launcher=true
+  note "app launcher → Sandevistan Control Deck"
+  if [[ $menu_state == ok ]]; then
+    mkdir -p "$(dirname "$MENU_EXT")"
+    backup "$MENU_EXT"
+    if python3 -I "$SRC/lib/sdv/menu.py" add "$MENU_EXT" "'$BIN/sdvctl' panel open" >/dev/null; then
+      deck_menu=true
+      omarchy-menu refresh >/dev/null 2>&1 || true
+      note "Omarchy menu → Setup → Sandevistan"
+    else
+      warn "Omarchy menu entry not added; open CONTROL DECK with sdvctl panel"
+    fi
+  else
+    warn "Omarchy menu entry $menu_state"
+  fi
+else
+  note "no launcher or menu entry (--no-launcher)"
+fi
+
 hot "daemon"
 mkdir -p "$UNITS"
 cp "$SRC/systemd/sandevistan.service" "$UNITS/"
@@ -342,6 +411,15 @@ if [[ -n ${errs//[[:space:]]/} && $errs != "no errors" ]]; then
   fi
 fi
 
+if ((shell_restart)); then
+  hot "restarting the Omarchy shell to load the new plugin files"
+  if command -v omarchy-restart-shell >/dev/null && omarchy-restart-shell >/dev/null 2>&1; then
+    note "done"
+  else
+    warn "couldn't restart the shell; log out and back in to load CONTROL DECK"
+  fi
+fi
+
 # What uninstall.sh needs to know.
 # theme_before is the theme you had before the first install; uninstall
 # restores it. Kept across updates.
@@ -350,8 +428,9 @@ before=$(jq -r '.theme_before // empty' "$DATA/install.json" 2>/dev/null || true
 jq -n --arg v "$VERSION" --arg id "$PLUGIN_ID" --arg before "$before" \
   --arg st "${theme_dir[sandevistan]}" --arg sl "${theme_dir[stealth]}" \
   --arg backup "$BACKUP" --arg at "$(date -Is)" \
+  --argjson launcher "$deck_launcher" --argjson menu "$deck_menu" \
   '{version: $v, plugin: $id, theme_before: $before, themes: {sandevistan: $st, stealth: $sl},
-    last_backup: $backup, installed_at: $at}' \
+    deck: {launcher: $launcher, menu: $menu}, last_backup: $backup, installed_at: $at}' \
   >"$DATA/install.json.new"
 if [[ -f $DATA/install.json ]]; then
   # Keep theme dirs recorded by earlier installs when this run skipped themes.
@@ -364,7 +443,7 @@ mv "$DATA/install.json.new" "$DATA/install.json"
 
 echo
 [[ -d $BACKUP ]] && hot "backups in $BACKUP"
-hot "done. Try: sdvctl doctor   ·   sdvctl preview sandevistan   ·   $([[ $toggle_state == free ]] && echo "$BIND_TOGGLE" || echo "sdvctl toggle")"
+hot "done. Try: sdvctl panel   ·   sdvctl doctor   ·   $([[ $toggle_state == free ]] && echo "$BIND_TOGGLE" || echo "sdvctl toggle")"
 if [[ -n $(python3 -c "import sys; sys.path.insert(0, '$DATA/lib'); from sdv import core; g = core.find_gpu(); print(g.address if g and not g.writable() else '')" 2>/dev/null) ]]; then
   hot "optional: dGPU power management needs a one-time root setup: sdvctl setup-gpu (then reboot)"
 fi

@@ -13,6 +13,7 @@
 <p align="center">
   <a href="#the-two-modes">The two modes</a> ·
   <a href="#install">Install</a> ·
+  <a href="#control-deck">CONTROL DECK</a> ·
   <a href="#compatibility">Compatibility</a> ·
   <a href="#make-it-yours">Make it yours</a> ·
   <a href="#security">Security</a> ·
@@ -100,9 +101,9 @@ It installs:
 
 - the `sdvctl` command;
 - a small event daemon (a user service);
-- an Omarchy shell plugin for the transition and the bar indicator;
+- an Omarchy shell plugin for the transition, the bar indicator and CONTROL DECK;
 - the **SANDEVISTAN** and **STEALTH** themes;
-- two shortcuts.
+- three shortcuts, an app launcher entry and an Omarchy menu entry.
 
 **What it won't do:**
 
@@ -114,11 +115,15 @@ It installs:
 ./install.sh --dry-run         show the plan, change nothing
   --no-themes                  keep your own themes (Sandevistan uses your current one)
   --no-bindings  --no-bar      skip the shortcuts / the bar indicator
+  --no-launcher                no CONTROL DECK entry in the app launcher or Omarchy menu
   --bind-toggle "SUPER + CTRL + ALT + S"   --bind-auto "SUPER + SHIFT + CTRL + S"
+  --bind-deck "SUPER + SHIFT + CTRL + D"
 ```
 
 **Update:** `git pull && ./install.sh`. Your config is kept, and so is any change
-you made to a bundled theme.
+you made to a bundled theme. An update that adds shell-plugin files restarts the
+Omarchy shell once (about a second; windows and the session are untouched), and says
+so in its plan first.
 
 ### First steps
 
@@ -127,6 +132,46 @@ sdvctl preview stealth      # watch the transition; nothing changes
 sdvctl toggle               # the real thing. Or: Super + Ctrl + Alt + S
 sdvctl doctor               # what your machine supports
 ```
+
+## CONTROL DECK
+
+<p align="center">
+  <img src="docs/control-deck.jpg" alt="CONTROL DECK in both modes: on the left, SANDEVISTAN in orange and cyan with a lit output gauge at 165 Hz; on the right, STEALTH in muted steel blue at 60 Hz, holding the mode until the power source changes." width="100%">
+</p>
+
+A native control panel that slides in from the right edge of the screen you're on.
+It takes on the identity of the running mode: hot, chromatic and instrumented in
+SANDEVISTAN; quiet and low-contrast in STEALTH.
+
+**Open it** any of these ways:
+- <kbd>Super</kbd> <kbd>Shift</kbd> <kbd>Ctrl</kbd> <kbd>D</kbd>;
+- right-click the bar indicator → **CONTROL DECK**;
+- the app launcher → *Sandevistan Control Deck*;
+- Omarchy menu → Setup → Sandevistan;
+- `sdvctl panel` (or `sdvctl panel open modes` to land on a section).
+
+<kbd>Esc</kbd>, a click outside or the same shortcut closes it.
+
+| section | what's there |
+|---|---|
+| **01 OVERVIEW** | the running mode, engage either mode, AUTO / MANUAL with what each will do, resume auto when a mode is held, live telemetry (refresh, profile, CPU, battery, dGPU, daemon) and the last switch |
+| **02 MODES** | per mode: name, tagline, desktop theme (thumbnails and palettes of every installed theme, or *leave unchanged*), refresh rate from the rates your panel actually offers, power profile from those available, dGPU policy, brightness, look and wallpaper motion; restore the signature defaults; which display is managed |
+| **03 EFFECTS** | safe previews of both transitions, transition on/off, speed, reduced motion, sound and volume, HUD options |
+| **04 SYSTEM** | every `sdvctl doctor` check with plain-language help, hardware, the dGPU setup procedure (explained, never run from the panel), the log, and a **sanitized report** for bug reports (usernames, hostnames, home paths, machine ids, network addresses and your config values removed) |
+
+**How it saves:** every change is written to `config.toml` as you make it, through
+`sdvctl config set`. Comments and keys you added stay. A change to the running mode takes effect at its next switch,
+or straight away with *Apply now*. Nothing switches while you drag a slider.
+Resets always ask first.
+
+It is a thin layer over `sdvctl`. Every action runs the same command you could type,
+so everything it does is also possible from a terminal and the panel can't disagree with
+it. Changes made from the terminal or by the daemon show up in an open panel within a
+second or two. It costs nothing while closed. Open, it polls status every 2 s (5 s off
+the overview), about 3–4 % of one CPU core on the reference machine. It reads the dGPU's state only from sysfs and the driver's status
+files, never through the GPU itself, so it doesn't wake a sleeping one. It also honours reduced motion and Omarchy's animations-off setting,
+and every control works from the keyboard
+(<kbd>Tab</kbd>, <kbd>Space</kbd>, <kbd>1</kbd>–<kbd>4</kbd>, <kbd>Ctrl</kbd>+<kbd>R</kbd> to refresh).
 
 ## Compatibility
 
@@ -158,7 +203,8 @@ whatever is missing is skipped while the rest still works:
 |---|---|
 | <kbd>Super</kbd> <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>S</kbd> | switch modes |
 | <kbd>Super</kbd> <kbd>Shift</kbd> <kbd>Ctrl</kbd> <kbd>S</kbd> | automatic switching on / off |
-| bar indicator | click: switch · middle-click: auto · right-click: live telemetry |
+| <kbd>Super</kbd> <kbd>Shift</kbd> <kbd>Ctrl</kbd> <kbd>D</kbd> | CONTROL DECK |
+| bar indicator | click: switch · middle-click: auto · right-click: live telemetry and CONTROL DECK |
 
 **Automatic switching** is on by default. When you plug in you go to SANDEVISTAN; on
 battery you go to STEALTH.
@@ -172,8 +218,11 @@ sdvctl status [--json]                mode, policy, measured telemetry
 sdvctl set sandevistan|stealth        [--no-anim] [--hold] [--force]
 sdvctl toggle | preview MODE          switch / watch a transition without changing anything
 sdvctl auto on|off|toggle|status
-sdvctl config show|edit|check|get KEY|set KEY VALUE|reset
-sdvctl doctor | recover [MODE] | version
+sdvctl config show [--json]|edit|check|get KEY|set KEY VALUE|reset [SECTION]
+sdvctl panel [open [SECTION]|close|toggle|status]      CONTROL DECK
+sdvctl doctor [--json] | capabilities --json | themes --json
+sdvctl report [--copy]                sanitized diagnostics for a bug report
+sdvctl recover [MODE] | version
 sdvctl setup-gpu | remove-gpu         optional, see Security
 ```
 

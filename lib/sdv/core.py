@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import time
@@ -197,7 +198,7 @@ def read(path: str | Path, default: str = "") -> str:
 
 def atomic_write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     tmp.write_text(text)
     os.replace(tmp, path)
 
@@ -239,7 +240,7 @@ def _toml_value(v) -> str:
         return "true" if v else "false"
     if isinstance(v, (int, float)):
         return repr(v)
-    return json.dumps(str(v))
+    return json.dumps(str(v), ensure_ascii=False)
 
 
 COMMENTS = {
@@ -260,9 +261,39 @@ def save_config(cfg: dict) -> None:
     atomic_write(CONFIG_FILE, "\n".join(lines))
 
 
+class _ConfigLock:
+    """Serialises config writes (CONTROL DECK, the CLI and the daemon may
+    write at once), so one read-modify-write never drops another's change.
+    Separate from the switch Lock: a write waits briefly, a switch is never
+    blocked by it."""
+
+    def __enter__(self):
+        RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+        self.fd = open(RUNTIME_DIR / "sandevistan-config.lock", "w")
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return self
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    self.fd.close()
+                    raise Busy("the config is being written")
+                time.sleep(0.02)
+
+    def __exit__(self, *exc):
+        fcntl.flock(self.fd, fcntl.LOCK_UN)
+        self.fd.close()
+
+
 def set_config_value(section: str, key: str, value) -> None:
     """Change one setting in place, keeping the rest of the file (comments,
     order, formatting) exactly as the user left it."""
+    with _ConfigLock():
+        _set_config_value(section, key, value)
+
+
+def _set_config_value(section: str, key: str, value) -> None:
     line = f"{key} = {_toml_value(value)}"
     if not CONFIG_FILE.exists():
         save_config(load_config())
@@ -1175,3 +1206,476 @@ def should_animate(cfg: dict, source: str, requested: bool | None) -> bool:
     if not displays_on() or session_locked():
         return False
     return overlay_available()
+
+
+# ---------------------------------------------------------------------------
+# structured views for CONTROL DECK (and anyone scripting sdvctl). Read-only:
+# they describe what the switch above would do, and never touch hardware.
+
+DATA_DIR = Path(os.environ.get("XDG_DATA_HOME", HOME / ".local/share")) / "sandevistan"
+INSTALL_FILE = DATA_DIR / "install.json"
+CACHE_DIR = Path(os.environ.get("XDG_CACHE_HOME", HOME / ".cache")) / "sandevistan"
+THUMB_DIR = CACHE_DIR / "thumbs"
+IMAGE_EXT = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif")
+VIDEO_EXT = (".mp4", ".m4v", ".mov", ".webm", ".mkv")
+THEME_PALETTE_KEYS = ("background", "foreground", "accent", "red", "yellow", "green", "cyan", "blue", "magenta")
+
+
+def signature_defaults() -> dict:
+    """The shipped defaults, with each mode's theme pointing at the bundled
+    theme as installed (it may live in <name>-sdv beside a theme of yours)."""
+    cfg = json.loads(json.dumps(DEFAULT_CONFIG))
+    try:
+        rec = json.loads(INSTALL_FILE.read_text())
+        themes = rec.get("themes") or {}
+    except (OSError, ValueError, AttributeError):
+        themes = {}
+    for mode in MODES:
+        installed = themes.get(mode) if isinstance(themes, dict) else None
+        if isinstance(installed, str) and installed and SCHEMA["mode"]["theme"][0](installed) and theme_exists(installed):
+            cfg[mode]["theme"] = installed
+    return cfg
+
+
+def reset_section(section: str) -> list[str]:
+    """Put one section back to its signature defaults, key by key through
+    set_config_value, so comments and anything else in the file stay. Returns
+    the keys that changed."""
+    if section not in DEFAULT_CONFIG:
+        raise ValueError(section)
+    sig = signature_defaults()[section]
+    cur = load_config()[section]
+    # AUTO is a policy, not a look: `sdvctl auto` owns it (it also switches
+    # and clears overrides), so a reset never flips it.
+    changed = [k for k, v in sig.items() if k != "auto" and (cur.get(k) != v or type(cur.get(k)) is not type(v))]
+    for k in changed:
+        set_config_value(section, k, sig[k])
+    return changed
+
+
+def config_view() -> dict:
+    cfg, warnings = load_config_checked()
+    return {
+        "path": str(CONFIG_FILE),
+        "exists": CONFIG_FILE.exists(),
+        "values": cfg,
+        "defaults": signature_defaults(),
+        "allowed": {s: {k: SCHEMA["general" if s == "general" else "mode"][k][1] for k in DEFAULT_CONFIG[s]}
+                    for s in DEFAULT_CONFIG},
+        "warnings": warnings,
+    }
+
+
+def _rates(mon: dict) -> list[float]:
+    size = f"{mon.get('width')}x{mon.get('height')}"
+    out = set()
+    for m in mon.get("availableModes", []):
+        g = re.match(r"^(\d+x\d+)@([\d.]+)Hz$", m)
+        if g and g.group(1) == size:
+            out.add(round(float(g.group(2)), 2))
+    return sorted(out)
+
+
+def has_backlight() -> bool:
+    return bool(glob.glob(sysp("/sys/class/backlight/*")))
+
+
+def hypr_module_loaded() -> bool:
+    hypr = CONFIG_DIR.parent / "hypr"
+    try:
+        return (hypr / "sandevistan-mode.lua").exists() and "sandevistan-mode.lua" in (hypr / "hyprland.lua").read_text()
+    except OSError:
+        return False
+
+
+def daemon_state() -> str:
+    rc, out = run(["systemctl", "--user", "is-active", "sandevistan.service"], timeout=3)
+    return out.splitlines()[0] if out else ("active" if rc == 0 else "unknown")
+
+
+def animations_enabled() -> bool | None:
+    rc, out = run(["hyprctl", "getoption", "animations:enabled", "-j"], timeout=2)
+    if rc == 0:
+        try:
+            v = json.loads(out)
+            return bool(v.get("bool", v.get("int", 1)))
+        except (ValueError, AttributeError):
+            pass
+    return None
+
+
+def capabilities(cfg: dict | None = None) -> dict:
+    """What this machine can do, measured. Reading it never wakes the dGPU:
+    only sysfs and the driver's /proc files are read, as in telemetry()."""
+    cfg = cfg or load_config()
+    mons = [m for m in hypr_monitors() if not m.get("disabled")]
+    managed = {m.get("name") for m in target_monitors(cfg["general"]["display"], mons)}
+    gpu = find_gpu()
+    battery_present = has_battery()
+    tools = {t: shutil_which(t) for t in ("pw-play", "paplay", "brightnessctl", "owe", "wl-copy", "powerprofilesctl")}
+    return {
+        "version": VERSION,
+        "battery": battery_present,
+        "ac": on_ac(),
+        "backlight": has_backlight(),
+        "displays": [{
+            "name": m.get("name", "?"),
+            "internal": str(m.get("name", "")).startswith(INTERNAL_PREFIXES),
+            "width": m.get("width"), "height": m.get("height"),
+            "scale": m.get("scale"), "hz": round(float(m.get("refreshRate", 0)), 2),
+            "rates": _rates(m), "focused": bool(m.get("focused")),
+            "managed": m.get("name") in managed,
+        } for m in mons],
+        "profiles": available_profiles(),
+        "gpu": None if not gpu else {
+            "name": gpu.name, "vendor": VENDORS.get(gpu.vendor, "other"), "nvidia": gpu.nvidia,
+            "control": gpu.control(), "runtime": gpu.runtime_status(), "state": gpu.power_state(),
+            "rtd3": gpu.rtd3(), "writable": gpu.writable(),
+        },
+        "tools": tools,
+        "overlay": overlay_available(),
+        "daemon": daemon_state(),
+        "hypr_module": hypr_module_loaded(),
+        "panel_settings_disabled": panel_settings_disabled(),
+        "animations": animations_enabled(),
+    }
+
+
+def shutil_which(cmd: str) -> bool:
+    return shutil.which(cmd) is not None
+
+
+# --- themes -----------------------------------------------------------------
+
+def _theme_palette(d: Path) -> dict:
+    try:
+        raw = tomllib.loads((d / "colors.toml").read_text())
+    except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError):
+        return {}
+    out = {}
+    for k in THEME_PALETTE_KEYS:
+        v = raw.get(k)
+        if isinstance(v, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", v.strip()):
+            out[k] = v.strip().lower()
+    mode = raw.get("mode")
+    if mode in ("light", "dark"):
+        out["mode"] = mode
+    return out
+
+
+def _theme_media(d: Path) -> tuple[str, bool]:
+    """(an image that shows the theme, whether it only has video wallpaper).
+    Wallpapers first, as that is what a mode will put on screen; then the
+    theme's own preview."""
+    bg = d / "backgrounds"
+    images, videos = [], []
+    try:
+        for p in sorted(bg.iterdir()):
+            if p.is_file():
+                ext = p.suffix.lower()
+                if ext in IMAGE_EXT:
+                    images.append(p)
+                elif ext in VIDEO_EXT:
+                    videos.append(p)
+    except OSError:
+        pass
+    if images:
+        return str(images[0]), False
+    for ext in IMAGE_EXT:
+        p = d / f"preview{ext}"
+        if p.is_file():
+            return str(p), False
+    return "", bool(videos)
+
+
+def themes() -> list[dict]:
+    """Installed Omarchy themes: a user theme shadows a built-in of the same
+    name, as Omarchy itself resolves them. Nothing here writes to a theme."""
+    seen = {}
+    current = current_theme()
+    for source, base in (("user", OMARCHY_THEMES),
+                         ("omarchy", Path(os.environ.get("OMARCHY_PATH", "/usr/share/omarchy")) / "themes")):
+        try:
+            entries = sorted(base.iterdir())
+        except OSError:
+            continue
+        for d in entries:
+            name = d.name
+            if name in seen or name.startswith(".") or not d.is_dir() or not SCHEMA["mode"]["theme"][0](name):
+                continue
+            image, video_only = _theme_media(d)
+            bundled = _theme_bundled(d)
+            seen[name] = {
+                "name": name,
+                "title": " ".join(w.capitalize() for w in re.split(r"[-_ ]+", name) if w),
+                "source": source,
+                "bundled": bundled,
+                "image": image,
+                "video_only": video_only,
+                "palette": _theme_palette(d),
+                "current": name == current,
+            }
+    return sorted(seen.values(), key=lambda t: (t["bundled"] == "", t["title"].lower()))
+
+
+def _theme_bundled(d: Path) -> str:
+    """The bundled theme a directory holds ("sandevistan", "stealth"), or ""
+    for a theme that isn't ours. Ownership is the manifest, as in themes.py."""
+    p = d / ".sandevistan"
+    if not p.is_file() or p.is_symlink():
+        return ""
+    try:
+        bid = json.loads(p.read_text()).get("bundled")
+    except (OSError, ValueError, AttributeError):
+        bid = None
+    bid = str(bid or d.name.removesuffix("-sdv"))
+    return bid if bid in MODES else d.name
+
+
+THUMB_WIDTH = 384
+
+
+def thumb_path(image: str) -> Path | None:
+    try:
+        st = os.stat(image)
+    except OSError:
+        return None
+    key = hashlib.sha1(f"{image}\0{st.st_mtime_ns}\0{st.st_size}\0{THUMB_WIDTH}".encode()).hexdigest()[:20]
+    return THUMB_DIR / f"{key}.jpg"
+
+
+def make_thumb(image: str) -> str:
+    """A small JPEG of a theme image in ~/.cache/sandevistan/thumbs, made once
+    (at low CPU and I/O priority) and reused until the image changes. Returns
+    "" when no thumbnailer is available; the panel then scales the original."""
+    out = thumb_path(image)
+    if out is None:
+        return ""
+    if out.exists():
+        return str(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(out.stem + f".{os.getpid()}.tmp.jpg")
+    nice = ["nice", "-n", "15"] + (["ionice", "-c", "3"] if shutil_which("ionice") else [])
+    for cmd in (["vipsthumbnail", image, "--size", f"{THUMB_WIDTH}x", "-o", f"{tmp}[Q=82,strip]"],
+                ["magick", image + "[0]", "-thumbnail", f"{THUMB_WIDTH}x", "-strip", "-quality", "82", str(tmp)]):
+        if not shutil_which(cmd[0]):
+            continue
+        rc, _ = run(nice + cmd, timeout=20)
+        if rc == 0 and tmp.exists() and tmp.stat().st_size > 0:
+            os.replace(tmp, out)
+            return str(out)
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+    return ""
+
+
+# --- doctor -----------------------------------------------------------------
+
+def doctor_checks(cfg: dict | None = None, warnings: list[str] | None = None) -> list[dict]:
+    """Every doctor check as data. status: ok | warn | fail. A warning only
+    disables one feature; the rest keeps working. `help` says it in plain words."""
+    if cfg is None:
+        cfg, warnings = load_config_checked()
+    warnings = warnings or []
+    checks = []
+
+    def add(group, status, label, detail="", help_=""):
+        checks.append({"group": group, "status": status, "label": label, "detail": detail, "help": help_})
+
+    ov = overlay_available()
+    add("integration", "ok" if ov else "fail", "transition overlay in the shell",
+        "" if ov else f"plugin {PLUGIN_ID} not loaded: omarchy plugin enable {PLUGIN_ID}",
+        "" if ov else "Mode switches still work, without the transition.")
+    d = daemon_state()
+    add("integration", "ok" if d == "active" else "fail", "sdvd daemon", d,
+        "" if d == "active" else "Automatic switching on plug/unplug and resume needs it: "
+        "systemctl --user enable --now sandevistan.service")
+    add("integration", "ok" if hypr_module_loaded() else "fail", "Hyprland look module",
+        "", "" if hypr_module_loaded() else "Per-mode borders and animations need it: run install.sh again.")
+    rc, out = run(["hyprctl", "configerrors"])
+    clean = not out.strip() or out.strip().lower() == "no errors"
+    add("integration", "ok" if clean else "fail", "Hyprland config clean", out.strip()[:120])
+    add("integration", "ok" if not warnings else "warn", "config valid",
+        "; ".join(warnings)[:160] + (" (sdvctl config check)" if warnings else ""),
+        "" if not warnings else "Invalid values fall back to their defaults; nothing else is affected.")
+
+    cap = "capabilities"
+    mons = target_monitors(cfg["general"]["display"])
+    if mons:
+        for mon in mons:
+            rates = _rates(mon)
+            add(cap, "ok" if len(rates) > 1 else "warn", f"display {mon['name']}",
+                "rates: " + ", ".join(f"{r:g}" for r in rates) + " Hz"
+                + ("" if len(rates) > 1 else " (single rate: refresh switching does nothing)"))
+    else:
+        add(cap, "warn", "managed display", f"none active for display = {cfg['general']['display']!r} (desktop or clamshell?)",
+            "Refresh-rate switching is skipped until a managed display is on.")
+    if panel_settings_disabled():
+        add(cap, "warn", "monitor panel settings", "off in hypr/monitors.lua: a refresh change is re-applied after each "
+            "switch and at login, but a manual `hyprctl reload` reverts it")
+    offered = available_profiles()
+    add(cap, "ok" if offered is not None else "warn", "power profiles",
+        " ".join(offered) if offered else "power-profiles-daemon not running",
+        "" if offered is not None else "Power profiles are left alone.")
+    if has_battery():
+        ac = on_ac()
+        add(cap, "ok" if ac is not None else "fail", "power source", "AC" if ac else "battery")
+    else:
+        add(cap, "warn", "battery", "none: automatic switching keeps the machine in its AC mode",
+            "Normal on a desktop.")
+    gpu = find_gpu()
+    if gpu:
+        add(cap, "ok", f"hybrid graphics: {gpu.name}", f"{gpu.address} · {gpu.describe()} · control={gpu.control()}")
+        if gpu.nvidia:
+            rtd3 = gpu.rtd3()
+            on = rtd3.lower().startswith("enabled")
+            add(cap, "ok" if on else "warn", "runtime D3", rtd3 + ("" if on else "  → sdvctl setup-gpu, then reboot"),
+                "" if on else "The dGPU can't fully power down between uses. Everything else works normally.")
+        add(cap, "ok" if gpu.writable() else "warn", "dGPU power policy switchable", "" if gpu.writable() else "→ sdvctl setup-gpu",
+            "" if gpu.writable() else "One-time setup from a terminal (asks for sudo). Until then the dGPU policy is left as it is.")
+        holders = gpu_holders(gpu)
+        add(cap, "ok" if not holders else "warn", "dGPU free of app workloads",
+            ", ".join(f"{h['name']}({h['pid']})" for h in holders),
+            "" if not holders else "The dGPU idles once these apps release it.")
+    else:
+        add(cap, "ok", "no hybrid-graphics dGPU", "GPU steps are skipped")
+    for mode in MODES:
+        th = cfg[mode]["theme"]
+        if th:
+            ok = theme_exists(th)
+            add(cap, "ok" if ok else "warn", f"{cfg[mode]['name']} theme {th!r}", "" if ok else "not installed: the theme is left alone")
+    for tool, what in (("pw-play", "sound"), ("brightnessctl", "brightness"), ("owe", "wallpaper motion")):
+        have = shutil_which(tool)
+        add(cap, "ok" if have else "warn", tool, f"for {what}" + ("" if have else ": not installed, skipped"))
+    return checks
+
+
+# --- sanitized diagnostics ---------------------------------------------------
+
+def _identifiers() -> list[tuple[str, str]]:
+    """(text, replacement) for everything that identifies the person or the
+    machine, longest first so a home path goes before the bare username."""
+    import getpass
+    out = []
+    home = str(HOME)
+    if len(home) > 1:
+        out.append((home, "~"))
+    for v in (os.environ.get("USER"), os.environ.get("LOGNAME")):
+        if v and len(v) > 1:
+            out.append((v, "<user>"))
+    try:
+        u = getpass.getuser()
+        if u and len(u) > 1:
+            out.append((u, "<user>"))
+    except Exception:  # noqa: BLE001
+        pass
+    host = socket.gethostname()
+    if host and len(host) > 1 and host not in ("localhost", "archlinux"):
+        out.append((host, "<host>"))
+        out.append((host.split(".")[0], "<host>"))
+    for p in ("/etc/machine-id", "/var/lib/dbus/machine-id"):
+        mid = read(sysp(p))
+        if mid:
+            out.append((mid, "<machine-id>"))
+    return sorted(set(out), key=lambda kv: -len(kv[0]))
+
+
+_SCRUB_RE = [
+    (re.compile(r"/home/[^/\s'\"]+"), "~"),
+    (re.compile(r"\b(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\b"), "<mac>"),
+    (re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"), "<ip>"),
+    (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "<email>"),
+    (re.compile(r"\b[0-9a-f]{32}\b"), "<id>"),
+]
+
+
+def scrub(text: str) -> str:
+    for needle, repl in _identifiers():
+        text = text.replace(needle, repl)
+    for rx, repl in _SCRUB_RE:
+        text = rx.sub(repl, text)
+    return text
+
+
+def report() -> str:
+    """A diagnostic report for a GitHub issue: versions, capabilities and
+    check results, the last switch, and the log tail. No config values (they
+    can hold your own names and text): only which settings differ from the
+    defaults. Identifiers are scrubbed last, from everything."""
+    cfg, warnings = load_config_checked()
+    st = load_state()
+
+    def ver(cmd, pick=lambda s: s.splitlines()[0] if s else "?"):
+        rc, out = run(cmd, timeout=3)
+        return pick(out) if rc == 0 and out else "unavailable"
+
+    hypr = ver(["hyprctl", "version", "-j"], lambda s: json.loads(s).get("tag", "?") if s.startswith("{") else s.splitlines()[0])
+    lines = [
+        "### SANDEVISTAN diagnostic report",
+        "",
+        f"- sandevistan: {VERSION}",
+        f"- omarchy: {ver(['omarchy', 'version'])}",
+        f"- hyprland: {hypr}",
+        f"- quickshell: {ver(['quickshell', '--version'], lambda s: ' '.join(s.split()[:2]))}",
+        f"- kernel: {os.uname().release}",
+        f"- python: {'.'.join(map(str, __import__('sys').version_info[:3]))}",
+        "",
+        "#### Checks",
+        "",
+    ]
+    for c in doctor_checks(cfg, warnings):
+        mark = {"ok": "ok  ", "warn": "WARN", "fail": "FAIL"}[c["status"]]
+        if c["label"] == "config valid" and warnings:
+            # The keys, never the values you typed.
+            keys = sorted({m.group(1) for w in warnings if (m := re.match(r"\s*([\w-]+(?:\.[\w-]+)?)", w))})
+            c = dict(c, detail="invalid: " + ", ".join(keys))
+        lines.append(f"- `{mark}` {c['label']}" + (f" — {c['detail']}" if c["detail"] else ""))
+    try:
+        caps = capabilities(cfg)
+        lines += ["", "#### Hardware", ""]
+        for d in caps["displays"]:
+            lines.append(f"- display {d['name']}{' (internal)' if d['internal'] else ''}: {d['width']}×{d['height']} "
+                         f"×{d['scale']} @ {d['hz']:g} Hz; rates {', '.join(f'{r:g}' for r in d['rates'])}")
+        lines.append(f"- battery: {'yes' if caps['battery'] else 'no'}; backlight: {'yes' if caps['backlight'] else 'no'}")
+        lines.append(f"- power profiles: {' '.join(caps['profiles']) if caps['profiles'] else 'unavailable'}")
+        g = caps["gpu"]
+        lines.append(f"- dGPU: {g['vendor']} {g['name']} · control {g['control']} · {g['runtime']} · RTD3 {g['rtd3']} · "
+                     f"policy {'switchable' if g['writable'] else 'not switchable'}" if g else "- dGPU: none")
+        lines.append("- tools: " + ", ".join(f"{k} {'yes' if v else 'no'}" for k, v in caps["tools"].items()))
+    except Exception as e:  # noqa: BLE001
+        lines.append(f"- capabilities unavailable: {e!r}")
+    sig = signature_defaults()
+    changed = [f"{s}.{k}" for s in DEFAULT_CONFIG for k in DEFAULT_CONFIG[s] if cfg[s][k] != sig[s][k]]
+    lines += ["", "#### Config", "",
+              f"- valid: {'yes' if not warnings else f'no ({len(warnings)} problem(s))'}",
+              "- changed from defaults (values omitted): " + (", ".join(changed) or "none")]
+    last = st.get("last") or {}
+    lines += ["", "#### State", "",
+              f"- mode: {st.get('mode')} · auto: {cfg['general']['auto']} · override: {bool(st.get('override'))} · source: {st.get('source')}"]
+    if last:
+        lines.append(f"- last switch: {'ok' if last.get('ok') else 'degraded'} in {last.get('elapsed')} s"
+                     + (f" · animated" if last.get("animated") else ""))
+        for f in last.get("failures") or []:
+            lines.append(f"  - {f}")
+    try:
+        tail = LOG_FILE.read_text().splitlines()[-20:]
+    except OSError:
+        tail = []
+    if tail:
+        lines += ["", "#### Log (last 20 lines)", "", "```", *tail, "```"]
+    # Your own words (mode names, taglines, theme and font names) can appear
+    # in check labels, failures and the log: replace each one wherever it is.
+    text = "\n".join(lines) + "\n"
+    public = set(MODES) | set(DEFAULT_CONFIG) | {PLUGIN_ID} | {
+        v for c in (DEFAULT_CONFIG, sig) for sec in c.values() for v in sec.values() if isinstance(v, str)}
+    try:  # Omarchy's own themes are public names
+        public |= {d.name for d in (Path(os.environ.get("OMARCHY_PATH", "/usr/share/omarchy")) / "themes").iterdir()}
+    except OSError:
+        pass
+    own = {v for sec in cfg for k, v in cfg[sec].items()
+           if isinstance(v, str) and len(v.strip()) > 1 and v != sig[sec][k] and v not in public}
+    for v in sorted(own, key=len, reverse=True):
+        text = re.sub(r"(?<![\w-])" + re.escape(v) + r"(?![\w-])", "<custom>", text)
+    return scrub(text)

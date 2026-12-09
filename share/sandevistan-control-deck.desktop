@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Sandevistan Control Deck
+GenericName=Mode settings
+Comment=Configure SANDEVISTAN and STEALTH: modes, themes, effects and diagnostics
+Exec=@SDVCTL@ panel open
+Icon=sandevistan-control-deck
+Terminal=false
+Categories=Settings;System;
+Keywords=sandevistan;stealth;power;refresh;theme;mode;
+StartupNotify=false
+X-Sandevistan-Owned=true

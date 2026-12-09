@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- SANDEVISTAN // CONTROL DECK launcher icon: a bolt in HUD brackets. -->
+  <rect x="2" y="2" width="60" height="60" rx="6" fill="#080c18"/>
+  <g fill="none" stroke="#ff4d00" stroke-width="3" stroke-linecap="square">
+    <path d="M10 20V10h10M44 10h10v10M54 44v10H44M20 54H10V44"/>
+  </g>
+  <path d="M35 12 21 35h10l-3 17 15-24H33z" fill="#ff4d00"/>
+  <path d="M35 12 21 35h10l-3 17" fill="none" stroke="#00e5ff" stroke-width="1.5" opacity=".7" transform="translate(-2 0)"/>
+</svg>

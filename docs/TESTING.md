@@ -31,6 +31,32 @@ had **not** been applied, so runtime D3 was off.
 | Live install/update on an existing setup, with the user's own `sandevistan` and `stealth` themes | **pass**: the user's themes and config untouched; bundled themes installed beside them as `-sdv` | installer output, `ls`, `sdvctl config get` |
 | Tests leave the host alone | **pass**: config, state, session (theme, refresh, profile) and log fingerprinted identical before and after the full suite | sha256 of file list, sizes and mtimes |
 
+### CONTROL DECK on hardware (2026-12-09)
+
+Driven on the reference machine through `sdvctl panel` and the shell's IPC, with
+screenshots of the real panel. Synthetic keyboard input was not used: rows marked
+*by hand* still need a person at the keyboard.
+
+| test | result | evidence |
+|---|---|---|
+| Every section, both mode identities | **pass** | screenshots of all four sections in SANDEVISTAN and STEALTH |
+| Open from `sdvctl panel`, the app launcher entry, the Omarchy menu entry | **pass** | `gtk-launch`; menu screenshot showing Setup → Sandevistan |
+| Shortcut, <kbd>Esc</kbd>, click outside, keyboard navigation and focus rings | **by hand**: not yet done | the shortcut is registered (`hyprctl binds`) |
+| 25 rapid open/close toggles | **pass**: one instance, no layer left behind, no QML warnings | `hyprctl layers`, shell log |
+| Manual switch while open | **pass**: the transition plays over the panel; the panel shows TRANSITION and BUSY, then the new identity | captures mid-switch |
+| Conflicting switch from the CLI during a transition | **pass**: refused with exit 75 ("busy") | command output |
+| External CLI change while open (`config set stealth.name`) | **pass**: reflected in under 1.5 s | screenshot |
+| Preview with the panel open | **pass**: overlay plays, nothing changes | capture |
+| `hyprctl reload` while open | **pass**: panel stays, refresh rate unchanged | `hyprctl monitors` |
+| Reduced motion | **code review only**: one `calm` flag gates the slide, colour fades, chromatic split and sweep; a still frame can't prove the absence of motion | `Deck.qml`, `DeckHero.qml` |
+| dGPU policy not switchable (no `setup-gpu`) | **pass**: the options stay available and explained; the tile says *see SYSTEM* | screenshot |
+| Theme selection, sliders and toggles by mouse | **by hand**: not yet done; each runs the same `sdvctl config set` the CLI tests cover | |
+| Automatic switch by unplugging while open | **by hand**: not yet done | |
+| Overhead | closed: no change (0.53 → 0.57 % of a core, measurement noise); open: 3.4–4.2 % of one core including the `sdvctl` polls, +24 MB, released on close | `/proc/PID/stat` over 30 s windows |
+| A sleeping dGPU is not woken | **untested**: this machine's dGPU is held on until `setup-gpu` | |
+| Upgrade of the live install from the release candidate | **pass**: config kept; shortcut, launcher and menu entry added; one shell restart | installer output |
+| Other scales, a second monitor | **untested** on hardware; the panel sizes from the screen it opens on | |
+
 ### How suspend/resume was tested
 
 1. Plugged in, in SANDEVISTAN, with auto on: `systemctl suspend`.
@@ -46,7 +72,8 @@ had **not** been applied, so runtime D3 was off.
 | `tests/test_core.py` | 39 | power-source detection (UPower, sysfs, desktops, USB-C, peripheral batteries); hybrid / single-GPU / AMD detection; monitor targeting; config validation and comment-preserving edits; auto/override policy; power profiles over D-Bus (both bus names, fallback); refresh re-assert after reload; custom, missing and disabled themes; the full switch pipeline with every tool missing; host isolation guard |
 | `tests/test_themes.py` | 12 | bundled-theme ownership: fresh install, collision (`-sdv`), both names taken, symlinked dirs, user edits/deletions/additions across updates, release dropping files, early-version markers, purge, path-escape refusal |
 | `tests/test_events.py` | 4 | 20-event power storms (racing processes) ending on AC and on battery; override cleared by the next power change; daemon coalescing of bursts with the final event never lost |
-| `tests/install-sandbox.sh` | 71 | the installer and uninstaller in a throwaway home with stub session tools: dry run; clean install; idempotent reinstall; updates respecting theme edits; byte-exact uninstall; theme restore; purge; collisions; shortcut conflicts; damaged markers; every option; missing Omarchy; sandbox can't reach real tools |
+| `tests/test_deck.py` | 35 | CONTROL DECK interfaces: config view and section reset (comments, unknown keys and AUTO kept), signature defaults, dash-leading, Unicode and injection-shaped values, concurrent writers (threads and processes), capabilities on bare and unwritable-dGPU systems, themes (missing, video-only, preview-only, broken palette, shadowing, odd names, read-only), thumbnails without tools, doctor JSON, report privacy (user, host, home, machine id, MAC, IP, email, custom names and invalid values), panel argv and missing shell, busy and failed commands, the Omarchy menu entry |
+| `tests/install-sandbox.sh` | 96 | the installer and uninstaller in a throwaway home with stub session tools: dry run; clean install; idempotent reinstall; updates respecting theme edits; byte-exact uninstall; theme restore; purge; collisions; shortcut conflicts; damaged markers; every option; missing Omarchy; CONTROL DECK launcher, menu entry (beside your own entries, symlinked file refused, removed byte-exact) and shortcut conflicts; upgrade from the release candidate with one shell restart; sandbox can't reach real tools |
 
 ## Untested
 

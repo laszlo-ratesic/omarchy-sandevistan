@@ -29,6 +29,9 @@ CONF=${XDG_CONFIG_HOME:-$HOME/.config}
 STATE=${XDG_STATE_HOME:-$HOME/.local/state}/sandevistan
 HYPR=$CONF/hypr
 THEMES=$CONF/omarchy/themes
+APPS=${XDG_DATA_HOME:-$HOME/.local/share}/applications
+ICONS=${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps
+MENU_EXT=$CONF/omarchy/extensions/omarchy-menu.jsonc
 BACKUP=$DATA/backups/uninstall-$(date +%Y%m%d-%H%M%S)
 MARK_BEGIN="-- >>> sandevistan >>>"
 MARK_END="-- <<< sandevistan <<<"
@@ -125,6 +128,22 @@ PY
 done
 remove "$HYPR/sandevistan-mode.lua"
 
+say "removing CONTROL DECK's launcher and menu entries"
+omarchy-shell -q sandevistan-deck close >/dev/null 2>&1 || true
+# Only our own launcher file (it carries our marker), and only our two menu lines.
+if [[ -f $APPS/sandevistan-control-deck.desktop ]] && grep -qx 'X-Sandevistan-Owned=true' "$APPS/sandevistan-control-deck.desktop"; then
+  remove "$APPS/sandevistan-control-deck.desktop"
+  update-desktop-database "$APPS" >/dev/null 2>&1 || true
+fi
+[[ -f $ICONS/sandevistan-control-deck.svg ]] && remove "$ICONS/sandevistan-control-deck.svg"
+menu_py=$DATA/uninstall-menu.py
+[[ -f $menu_py ]] || menu_py=$DATA/lib/sdv/menu.py
+if [[ -f $MENU_EXT && -f $menu_py ]] && [[ $(python3 -I "$menu_py" status "$MENU_EXT" 2>/dev/null) == present ]]; then
+  mkdir -p "$BACKUP" && cp -L "$MENU_EXT" "$BACKUP/omarchy-menu.jsonc"
+  python3 -I "$menu_py" remove "$MENU_EXT" >/dev/null || echo "  $MENU_EXT: couldn't remove the Sandevistan entry; delete its two marked lines by hand" >&2
+  omarchy-menu refresh >/dev/null 2>&1 || true
+fi
+
 say "removing the shell plugin"
 omarchy plugin disable "$PLUGIN_ID" >/dev/null 2>&1 || true
 remove "$CONF/omarchy/plugins/$PLUGIN_ID"
@@ -138,7 +157,8 @@ remove "$DATA/lib" "$DATA/plugin" "$DATA/system" "$DATA/sdvctl" "$DATA/sdvd" "$D
 
 if ((PURGE)); then
   say "purging config and state"
-  remove "$CONF/sandevistan" "$STATE" "$DATA/uninstall.sh" "$DATA/uninstall-themes.py"
+  remove "$CONF/sandevistan" "$STATE" "$DATA/uninstall.sh" "$DATA/uninstall-themes.py" "$DATA/uninstall-menu.py"
+  remove "${XDG_CACHE_HOME:-$HOME/.cache}/sandevistan"
   remove "$DATA/backups"
   rmdir "$DATA" 2>/dev/null || true
 else

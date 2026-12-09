@@ -4,11 +4,12 @@ import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "Bridge.js" as Bridge
 
 // Bar indicator for SANDEVISTAN / STEALTH.
 //   left click    switch modes (with the transition)
 //   middle click  automatic switching on/off
-//   right click   telemetry card
+//   right click   telemetry card, with the way into CONTROL DECK
 // Idle cost: one file watch. Telemetry is polled only while the card is open.
 BarWidget {
   id: root
@@ -71,6 +72,15 @@ BarWidget {
     root.switching = args[0] === "toggle"
     actionProc.command = [root.sdvctl].concat(args)
     actionProc.running = true
+  }
+
+  // CONTROL DECK through the plugin's own overlay host; `sdvctl panel` if
+  // the host isn't there (it then reports why).
+  function openDeck() {
+    root.popupOpen = false
+    var api = Bridge.current()
+    if (api) api.open()
+    else Quickshell.execDetached([root.sdvctl, "panel", "open"])
   }
 
   WidgetButton {
@@ -165,6 +175,11 @@ BarWidget {
       }
 
       Item { width: 1; height: Style.space(6) }
+      Button {
+        text: "CONTROL DECK  ›"
+        bordered: true
+        onClicked: root.openDeck()
+      }
       Row {
         spacing: Style.space(8)
         Button {

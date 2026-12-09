@@ -53,6 +53,10 @@ echo "omarchy-theme-set $*" >>"$STUB_LOG"
 [[ -d $HOME/.config/omarchy/themes/$1 ]] || exit 1
 echo "$1" >"$HOME/.local/state/omarchy/current/theme.name"
 EOF
+cat >"$STUB/omarchy-restart-shell" <<'EOF'
+#!/bin/bash
+echo "omarchy-restart-shell $*" >>"$STUB_LOG"
+EOF
 for t in omarchy-notification-send omarchy-hyprland-monitor-resolution powerprofilesctl busctl pgrep owe brightnessctl pw-play; do
   # shellcheck disable=SC2016 # $* and $STUB_LOG belong to the generated stub
   printf '#!/bin/bash\necho "%s $*" >>"$STUB_LOG"\nexit 1\n' "$t" >"$STUB/$t"
@@ -119,7 +123,14 @@ check "plugin put on the bar natively" "grep -q 'putBarWidget sandevistan.core' 
 check "daemon unit installed" "[[ -f '$H/.config/systemd/user/sandevistan.service' ]]"
 check "look module loaded by one block" "[[ \$(grep -c 'sandevistan-mode.lua' '$H/.config/hypr/hyprland.lua') -eq 1 ]]"
 check "user's hyprland lines kept" "grep -q 'require(\"mine\")' '$H/.config/hypr/hyprland.lua'"
-check "both shortcuts added" "[[ \$(grep -c 'sdvctl' '$H/.config/hypr/bindings.lua') -eq 2 ]]"
+check "all three shortcuts added" "[[ \$(grep -c 'sdvctl' '$H/.config/hypr/bindings.lua') -eq 3 ]] && grep -q 'SUPER + SHIFT + CTRL + D.*sdvctl panel toggle' '$H/.config/hypr/bindings.lua'"
+APPS=$H/.local/share/applications MENU=$H/.config/omarchy/extensions/omarchy-menu.jsonc
+check "launcher entry opens CONTROL DECK" "grep -qx 'Exec=$H/.local/bin/sdvctl panel open' '$APPS/sandevistan-control-deck.desktop'"
+check "launcher icon installed" "[[ -f '$H/.local/share/icons/hicolor/scalable/apps/sandevistan-control-deck.svg' ]]"
+check "Omarchy menu entry added" "grep -q 'setup.sandevistan' '$MENU'"
+check "menu file parses as Omarchy reads it" "python3 '$SRC/tests/menu_parse.py' '$MENU'"
+check "first install needs no shell restart" "! grep -q 'omarchy-restart-shell' '$T/log'"
+check "install record lists the deck entries" "jq -e '.deck.launcher == true and .deck.menu == true' '$H/.local/share/sandevistan/install.json' >/dev/null"
 TH=$H/.config/omarchy/themes
 check "both bundled themes installed" "[[ -f '$TH/sandevistan/colors.toml' && -f '$TH/stealth/colors.toml' ]]"
 check "bundled backgrounds and loops installed" "[[ \$(ls '$TH/sandevistan/backgrounds/'*.jpg | wc -l) -eq 4 && \$(ls '$TH/sandevistan/backgrounds/loops/'*.mp4 | wc -l) -eq 4 ]]"
@@ -139,6 +150,8 @@ volume = 0.3' >"$H/.config/sandevistan/config.toml"
 sleep 1 # distinct backup directory
 run_in "$H" bash "$SRC/install.sh" --yes >"$T/out-a2" 2>&1
 check "second install exits 0" "[[ $? -eq 0 ]]"
+check "same files: no shell restart" "! grep -q 'omarchy-restart-shell' '$T/log'"
+check "menu entry not duplicated" "[[ \$(grep -c 'setup.sandevistan' '$MENU') -eq 1 ]]"
 check "hyprland.lua identical after reinstall" "cmp -s '$T/after1-h' '$H/.config/hypr/hyprland.lua'"
 check "bindings.lua identical after reinstall" "cmp -s '$T/after1-b' '$H/.config/hypr/bindings.lua'"
 check "user config preserved" "grep -q '# my comment' '$H/.config/sandevistan/config.toml' && grep -q 'volume = 0.3' '$H/.config/sandevistan/config.toml'"
@@ -149,7 +162,7 @@ rm "$TH/sandevistan/backgrounds/3-tokyo-tower.jpg"
 echo mine >"$TH/sandevistan/backgrounds/9-my-own.jpg"
 # A next release that changes Stealth's palette and drops one wallpaper.
 S2=$T/src-next; mkdir -p "$S2"
-cp -R "$SRC"/{bin,lib,plugin,system,systemd,hypr,themes,install.sh,uninstall.sh,VERSION,README.md} "$S2/"
+cp -R "$SRC"/{bin,lib,plugin,share,system,systemd,hypr,themes,install.sh,uninstall.sh,VERSION,README.md} "$S2/"
 echo '# next release' >>"$S2/themes/stealth/colors.toml"
 rm "$(ls "$S2"/themes/stealth/backgrounds/*.jpg | head -1)"
 run_in "$H" bash "$S2/install.sh" --yes >"$T/out-a3" 2>&1
@@ -174,6 +187,8 @@ check "unrelated theme untouched" "[[ -d '$H/.config/omarchy/themes/tokyo-night'
 check "uninstall restores the theme from before install" "[[ \$(cat '$H/.local/state/omarchy/current/theme.name') == tokyo-night ]]"
 check "bundled themes kept without --purge" "[[ -f '$TH/sandevistan/.sandevistan' && -f '$TH/stealth/.sandevistan' ]]"
 check "uninstaller kept for --purge" "[[ -x '$H/.local/share/sandevistan/uninstall.sh' ]]"
+check "launcher entry and icon removed" "[[ ! -e '$APPS/sandevistan-control-deck.desktop' && ! -e '$H/.local/share/icons/hicolor/scalable/apps/sandevistan-control-deck.svg' ]]"
+check "menu file it created is gone again" "[[ ! -e '$MENU' ]]"
 run_in "$H" bash "$H/.local/share/sandevistan/uninstall.sh" --yes --purge >"$T/out-p" 2>&1
 check "purge removes config, state, data" "[[ ! -e '$H/.config/sandevistan' && ! -e '$H/.local/state/sandevistan' && ! -e '$H/.local/share/sandevistan' ]]"
 check "purge removes an untouched bundled theme" "[[ ! -e '$TH/stealth' ]]"
@@ -220,6 +235,52 @@ check "--no-themes: Sandevistan keeps the current theme" "run_in '$H' '$H/.local
 check "--no-themes: Stealth leaves the theme alone" "[[ -z \$(run_in '$H' '$H/.local/bin/sdvctl' config get stealth.theme) ]]"
 check "custom theme accepted" "run_in '$H' '$H/.local/bin/sdvctl' config set stealth.theme tokyo-night >/dev/null && run_in '$H' '$H/.local/bin/sdvctl' config check >/dev/null"
 check "--no-bar enables without placing" "grep -q 'enablePlugin sandevistan.core' '$T/log' && ! grep -q 'sandevistan.core' '$H/.config/omarchy/shell.json'"
+
+# --- 7b. CONTROL DECK entries: the user's menu file, symlinks, opt-out, taken key --
+fresh_home g
+MENU=$H/.config/omarchy/extensions/omarchy-menu.jsonc
+mkdir -p "$(dirname "$MENU")"
+printf '{\n  // mine\n  "personal": {"icon":"x","label":"Personal"}\n}\n' >"$MENU"
+cp "$MENU" "$T/orig-menu"
+echo '[{"modmask": 69, "key": "D", "description": "My dictionary", "arg": "x"}]' >"$T/binds2.json"
+STUB_BINDS=$T/binds2.json run_in "$H" bash "$SRC/install.sh" --yes >"$T/out-g" 2>&1
+check "install beside a user menu exits 0" "[[ $? -eq 0 ]] || { cat '$T/out-g'; false; }"
+check "user's menu entries kept" "grep -q 'personal' '$MENU' && grep -q '// mine' '$MENU' && python3 '$SRC/tests/menu_parse.py' '$MENU'"
+check "taken deck shortcut not added, and said so" "! grep -q 'panel toggle' '$H/.config/hypr/bindings.lua' && grep -q 'My dictionary' '$T/out-g'"
+run_in "$H" bash "$H/.local/share/sandevistan/uninstall.sh" --yes >/dev/null 2>&1
+check "uninstall leaves the user's menu file byte for byte" "cmp -s '$T/orig-menu' '$MENU'"
+
+fresh_home h
+mkdir -p "$H/.config/omarchy/extensions" "$T/elsewhere"
+echo '{}' >"$T/elsewhere/menu.jsonc"
+ln -s "$T/elsewhere/menu.jsonc" "$H/.config/omarchy/extensions/omarchy-menu.jsonc"
+run_in "$H" bash "$SRC/install.sh" --yes >"$T/out-h" 2>&1
+check "symlinked menu file: install continues" "[[ $? -eq 0 ]]"
+check "symlinked menu file never followed" "[[ \$(cat '$T/elsewhere/menu.jsonc') == '{}' ]] && grep -q 'not a plain file you own' '$T/out-h'"
+check "launcher still added" "[[ -f '$H/.local/share/applications/sandevistan-control-deck.desktop' ]]"
+
+fresh_home i
+run_in "$H" bash "$SRC/install.sh" --yes --no-launcher >"$T/out-i" 2>&1
+check "--no-launcher exits 0" "[[ $? -eq 0 ]]"
+check "--no-launcher adds no launcher or menu entry" "[[ ! -e '$H/.local/share/applications/sandevistan-control-deck.desktop' && ! -e '$H/.config/omarchy/extensions/omarchy-menu.jsonc' ]]"
+
+# --- 7c. upgrade from the release candidate (no CONTROL DECK) ---------------
+fresh_home j
+RC=$T/src-rc; mkdir -p "$RC"
+cp -R "$SRC"/{bin,lib,plugin,share,system,systemd,hypr,themes,install.sh,uninstall.sh,VERSION,README.md} "$RC/"
+rm -f "$RC"/plugin/Deck*.qml "$RC"/plugin/FocusedScreen.qml "$RC"/plugin/Bridge.js
+jq '.kinds -= ["overlay"] | del(.entryPoints.overlay)' "$SRC/plugin/manifest.json" >"$RC/plugin/manifest.json"
+run_in "$H" bash "$RC/install.sh" --yes --no-launcher >"$T/out-j1" 2>&1
+check "RC-like install exits 0" "[[ $? -eq 0 ]] || { cat '$T/out-j1'; false; }"
+printf '[general]\n# tuned by hand\nspeed = 1.4\n\n[stealth]\nrefresh = 90\nname = "GHOST"\n' >"$H/.config/sandevistan/config.toml"
+cp "$H/.config/sandevistan/config.toml" "$T/rc-config"
+: >"$T/log"
+run_in "$H" bash "$SRC/install.sh" --yes >"$T/out-j2" 2>&1
+check "upgrade exits 0" "[[ $? -eq 0 ]] || { cat '$T/out-j2'; false; }"
+check "upgrade keeps the config byte for byte" "cmp -s '$T/rc-config' '$H/.config/sandevistan/config.toml'"
+check "upgrade adds CONTROL DECK" "[[ -f '$H/.config/omarchy/plugins/sandevistan.core/DeckHost.qml' ]] && jq -e '.entryPoints.overlay == \"DeckHost.qml\"' '$H/.config/omarchy/plugins/sandevistan.core/manifest.json' >/dev/null"
+check "upgrade restarts the shell once, and says so first" "[[ \$(grep -c 'omarchy-restart-shell' '$T/log') -eq 1 ]] && grep -q 'restarts once to load the new plugin files' '$T/out-j2'"
+check "upgraded settings still read" "[[ \$(run_in '$H' '$H/.local/bin/sdvctl' config get stealth.name) == GHOST ]]"
 
 # --- 8. missing dependencies are detected up front -------------------------
 fresh_home e

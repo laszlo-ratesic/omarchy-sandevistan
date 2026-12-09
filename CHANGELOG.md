@@ -10,6 +10,18 @@ configuration or behaviour; the release notes say how to migrate.
 ## [0.1.0] - 2026-12-09
 
 ### Added
+- **CONTROL DECK**, a native control panel in the Omarchy shell plugin:
+  - Sections: overview and live telemetry, per-mode settings with a theme browser,
+    effects and previews, and system diagnostics.
+  - Opened from a shortcut, the bar indicator's card, the app launcher, the Omarchy
+    menu or `sdvctl panel`.
+  - A thin layer over `sdvctl`: no settings logic of its own.
+- Structured JSON for tools and the panel: `sdvctl config show --json`,
+  `doctor --json` (now with help text), `capabilities --json`, `themes --json [--thumbs]`.
+- `sdvctl config reset SECTION` restores one section's signature defaults, keeping
+  comments, unknown keys and the AUTO setting.
+- `sdvctl report [--copy]`: a sanitized diagnostic report for bug reports.
+- Config writes are serialized by a lock, so concurrent writers never lose a change.
 - Two modes, SANDEVISTAN and STEALTH, each managing the refresh rate, power profile,
   hybrid-graphics dGPU runtime PM, backlight, theme, wallpaper motion and Hyprland look.
 - Cinematic, direction-specific transitions: GLSL shaders over a live screen capture,
