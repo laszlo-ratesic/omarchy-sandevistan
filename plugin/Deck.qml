@@ -397,19 +397,6 @@ PanelWindow {
         border.width: 1
         border.color: pp.line
       }
-      // Scanlines, drawn once per size.
-      Canvas {
-        anchors.fill: parent
-        opacity: pp.hot ? 0.05 : 0.03
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
-        onPaint: {
-          var c = getContext("2d")
-          c.reset()
-          c.fillStyle = "#ffffff"
-          for (var y = 0; y < height; y += 3) c.fillRect(0, y, width, 1)
-        }
-      }
       // Left spine: the mode's light, fading out down the panel.
       Rectangle {
         x: 0; y: 0; width: 2; height: parent.height
