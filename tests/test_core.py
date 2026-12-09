@@ -59,7 +59,13 @@ class Isolation(Base):
         import shutil
         for tool in ("omarchy-theme-set", "hyprctl", "omarchy-shell", "powerprofilesctl", "busctl", "brightnessctl"):
             self.assertIsNone(shutil.which(tool), f"{tool} reachable from tests")
-        self.assertNotEqual(os.environ["HOME"], os.path.expanduser("~" + os.environ.get("USER", "")))
+        import pwd
+        # HOME must point into the test's temporary root, never at the real home
+        # (from the password database, which no environment variable can fake).
+        real_home = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()
+        home = Path(os.environ["HOME"]).resolve()
+        self.assertNotEqual(home, real_home)
+        self.assertTrue(home.is_relative_to(self.root.resolve()), f"HOME={home} outside the test root")
 
 
 class PowerSource(Base):

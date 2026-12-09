@@ -8,7 +8,7 @@ jobs:
     container: archlinux:latest
     steps:
       - name: Dependencies
-        run: pacman -Syu --noconfirm --needed git python python-gobject jq lua shellcheck
+        run: pacman -Syu --noconfirm --needed git python python-gobject jq lua shellcheck diffutils
       - uses: actions/checkout@v4
       - name: Tests
         run: tests/run.sh

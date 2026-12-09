@@ -149,7 +149,7 @@ rm "$TH/sandevistan/backgrounds/3-tokyo-tower.jpg"
 echo mine >"$TH/sandevistan/backgrounds/9-my-own.jpg"
 # A next release that changes Stealth's palette and drops one wallpaper.
 S2=$T/src-next; mkdir -p "$S2"
-cp -r "$SRC"/{bin,lib,plugin,system,systemd,hypr,themes,install.sh,uninstall.sh,VERSION,README.md} "$S2/"
+cp -R "$SRC"/{bin,lib,plugin,system,systemd,hypr,themes,install.sh,uninstall.sh,VERSION,README.md} "$S2/"
 echo '# next release' >>"$S2/themes/stealth/colors.toml"
 rm "$(ls "$S2"/themes/stealth/backgrounds/*.jpg | head -1)"
 run_in "$H" bash "$S2/install.sh" --yes >"$T/out-a3" 2>&1

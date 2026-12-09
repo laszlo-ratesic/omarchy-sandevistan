@@ -212,7 +212,7 @@ PY
 hot "program"
 mkdir -p "$DATA" "$BIN" "$STATE"
 stage=$(mktemp -d "$DATA/.install.XXXXXX")
-cp -r "$SRC/lib" "$SRC/system" "$SRC/plugin" "$stage/"
+cp -R "$SRC/lib" "$SRC/system" "$SRC/plugin" "$stage/"
 cp "$SRC/bin/sdvctl" "$SRC/bin/sdvd" "$SRC/uninstall.sh" "$SRC/README.md" "$SRC/VERSION" "$stage/"
 cp "$SRC/lib/sdv/themes.py" "$stage/uninstall-themes.py" # uninstall.sh --purge needs it after lib/ is gone
 find "$stage" -name __pycache__ -prune -exec rm -rf {} +
@@ -294,7 +294,7 @@ for old in "${legacy[@]}"; do
 done
 mkdir -p "$PLUGINS"
 pstage=$(mktemp -d "$PLUGINS/.$PLUGIN_ID.XXXXXX")
-cp -r "$SRC/plugin/." "$pstage/"
+cp -R "$SRC/plugin/." "$pstage/"
 rm -rf "${PLUGINS:?}/$PLUGIN_ID"
 mv "$pstage" "$PLUGINS/$PLUGIN_ID"
 omarchy plugin validate "$PLUGINS/$PLUGIN_ID" >/dev/null || die "plugin failed Omarchy's validation"
