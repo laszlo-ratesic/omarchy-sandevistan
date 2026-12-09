@@ -6,6 +6,28 @@ bundled wallpapers are made from. Each keeps its own license, and the
 attribution below must travel with them. It also ships inside each installed
 theme as `CREDITS.md`.
 
+## Scope of the MIT license
+
+This section was formerly appended to LICENSE, and its terms are unchanged.
+
+```
+This license covers the source code and the project's original assets
+(shaders, sounds, palettes, HUD artwork, banner, documentation).
+
+It does NOT cover the third-party photographs that the wallpapers in
+themes/sandevistan/backgrounds/ and themes/stealth/backgrounds/ (and the
+preview docs/themes.jpg) are made from. ASSETS.md lists each photograph with
+its author, source and license. Each wallpaper file (still or loop) is
+licensed as follows:
+
+  * made from a CC BY-SA photograph (themes/stealth/backgrounds/2-dark-alley.jpg):
+    the whole file is licensed CC BY-SA 4.0, as that license requires;
+  * made from a CC0, public-domain or CC BY photograph: MIT, together with the
+    photograph's own license and attribution, which must be kept with the file.
+
+Each installed theme carries that attribution in its CREDITS.md.
+```
+
 ## Original to this project (MIT)
 
 | asset | how it was made |

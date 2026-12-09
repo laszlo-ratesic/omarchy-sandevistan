@@ -404,7 +404,7 @@ nothing real.
 
 ## License, assets and the name
 
-- **Code and original assets:** [MIT](LICENSE). That covers the shaders, the
+- **Code and original assets:** [MIT](LICENSE); its scope is set out in [ASSETS.md](ASSETS.md#scope-of-the-mit-license). That covers the shaders, the
   synthesised sound design, the palettes, the HUD artwork and the banner.
 - **The bundled wallpapers:** made from openly licensed photographs (CC0, CC BY,
   CC BY-SA, public domain), which keep their own licenses. Attribution is in
