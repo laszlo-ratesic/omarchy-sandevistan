@@ -1,0 +1,25 @@
+name: Hardware report
+description: Tell us how it behaves on hardware we haven't tested (works or not)
+labels: [hardware]
+body:
+  - type: input
+    id: hardware
+    attributes:
+      label: Machine (model, CPU, GPU(s), panel rates)
+    validations: { required: true }
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options: [Everything works, Works with issues, Doesn't work]
+    validations: { required: true }
+  - type: textarea
+    id: doctor
+    attributes:
+      label: "`sdvctl doctor` and `sdvctl status --json`"
+      render: text
+    validations: { required: true }
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes (battery switching, dGPU power state, external monitors, suspend/resume)

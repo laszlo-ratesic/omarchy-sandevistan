@@ -1,0 +1,9 @@
+name: Feature request
+description: An idea that fits the project
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like, and why?
+    validations: { required: true }

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" role="img" aria-label="SANDEVISTAN / STEALTH">
+  <defs>
+    <linearGradient id="hot" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#ff4d00"/>
+      <stop offset="0.55" stop-color="#ff3388"/>
+      <stop offset="1" stop-color="#00e5ff"/>
+    </linearGradient>
+    <linearGradient id="bg" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#140806"/>
+      <stop offset="0.5" stop-color="#0b0b0e"/>
+      <stop offset="1" stop-color="#0a0d10"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.27" cy="0.5" r="0.45">
+      <stop offset="0" stop-color="#ff4d00" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#ff4d00" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r="0.9" fill="#6fa3b0" fill-opacity="0.22"/>
+    </pattern>
+    <clipPath id="right"><rect x="640" y="0" width="640" height="360"/></clipPath>
+    <clipPath id="left"><rect x="0" y="0" width="640" height="360"/></clipPath>
+  </defs>
+  <rect width="1280" height="360" fill="url(#bg)"/>
+  <rect width="1280" height="360" fill="url(#glow)"/>
+  <rect x="640" width="640" height="360" fill="url(#dots)"/>
+  <!-- hot side: scanlines and a time-dilation ring -->
+  <g clip-path="url(#left)" opacity="0.5">
+    <circle cx="330" cy="180" r="150" fill="none" stroke="#ff4d00" stroke-width="2" stroke-opacity="0.45"/>
+    <circle cx="330" cy="180" r="118" fill="none" stroke="#ff3388" stroke-width="1" stroke-opacity="0.35"/>
+    <g stroke="#ff4d00" stroke-opacity="0.08">
+      <path d="M0 40H640M0 72H640M0 104H640M0 136H640M0 168H640M0 200H640M0 232H640M0 264H640M0 296H640M0 328H640"/>
+    </g>
+  </g>
+  <!-- cold side: reticle -->
+  <g clip-path="url(#right)" fill="none" stroke="#6fa3b0">
+    <circle cx="960" cy="180" r="132" stroke-opacity="0.28" stroke-dasharray="150 57"/>
+    <circle cx="960" cy="180" r="6" stroke-opacity="0.6"/>
+    <path d="M960 30v22M960 308v22M810 180h22M1088 180h22" stroke-opacity="0.45"/>
+  </g>
+  <!-- the seam -->
+  <rect x="639" y="0" width="2" height="360" fill="url(#hot)" opacity="0.9"/>
+  <!-- wordmarks -->
+  <g font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" text-anchor="middle">
+    <text x="330" y="196" font-size="52" font-weight="800" letter-spacing="10" fill="#00e5ff" fill-opacity="0.55" transform="translate(-3 0)">SANDEVISTAN</text>
+    <text x="330" y="196" font-size="52" font-weight="800" letter-spacing="10" fill="#ff3388" fill-opacity="0.55" transform="translate(3 0)">SANDEVISTAN</text>
+    <text x="330" y="196" font-size="52" font-weight="800" letter-spacing="10" fill="#f5f7fc">SANDEVISTAN</text>
+    <rect x="160" y="214" width="340" height="2" fill="url(#hot)"/>
+    <text x="330" y="244" font-size="15" letter-spacing="7" fill="#ff4d00">ENGAGED · MAX HZ · PERFORMANCE</text>
+    <text x="960" y="194" font-size="44" font-weight="300" letter-spacing="22" fill="#6fa3b0">STEALTH</text>
+    <rect x="890" y="214" width="140" height="1" fill="#6fa3b0" fill-opacity="0.6"/>
+    <text x="960" y="244" font-size="15" letter-spacing="7" fill="#8fa0ae">UNDETECTED · 60 HZ · POWER-SAVER</text>
+  </g>
+  <!-- frame brackets -->
+  <g fill="none" stroke-width="2">
+    <path d="M24 64V24H64" stroke="#ff4d00"/><path d="M24 296v40h40" stroke="#ff4d00"/>
+    <path d="M1216 24h40v40" stroke="#6fa3b0"/><path d="M1256 296v40h-40" stroke="#6fa3b0"/>
+  </g>
+</svg>
