@@ -54,6 +54,16 @@ class Base(unittest.TestCase):
         self.tmp.cleanup()
 
 
+class DaemonUnit(unittest.TestCase):
+    def test_unit_does_not_block_omarchy_privileged_theme_steps(self):
+        # Regression: NoNewPrivileges made every automatic switch fail Omarchy's
+        # pkexec theme steps (browser colours, boot splash) and raise a notification.
+        unit = (Path(__file__).resolve().parent.parent / "systemd" / "sandevistan.service").read_text()
+        active = [l.strip() for l in unit.splitlines() if l.strip() and not l.strip().startswith("#")]
+        for key in ("NoNewPrivileges", "RestrictSUIDSGID", "CapabilityBoundingSet", "SystemCallFilter"):
+            self.assertFalse(any(l.startswith(key + "=") for l in active), f"{key} breaks Omarchy's pkexec steps")
+
+
 class Isolation(Base):
     def test_no_real_system_tool_is_reachable(self):
         import shutil

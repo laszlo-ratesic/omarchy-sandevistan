@@ -9,7 +9,9 @@ a week.
 ## Privilege model
 
 - **Everything runs as your user.** That covers the installer, `sdvctl`, the `sdvd`
-  daemon (a user unit with `NoNewPrivileges`) and the shell plugin.
+  daemon (a user unit) and the shell plugin. The daemon unit deliberately does not set
+  `NoNewPrivileges`: Omarchy's own theme switch elevates through pkexec for its browser
+  and boot-splash steps, and must keep working when a switch is automatic.
 - **The only root operation is the optional `sdvctl setup-gpu` / `remove-gpu`.**
   - It works only from a terminal.
   - It prints the script and asks for confirmation.

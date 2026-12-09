@@ -10,9 +10,11 @@ ExecStart=%h/.local/bin/sdvd
 Restart=on-failure
 RestartSec=3
 Environment=PATH=%h/.local/bin:/usr/share/omarchy/bin:/usr/local/bin:/usr/bin
-# Unprivileged and quiet: no extra rights, low CPU priority.
+# Quiet: low CPU priority. No NoNewPrivileges: the switches this daemon starts run
+# Omarchy's theme-set, whose browser and boot-splash steps elevate through pkexec;
+# with NoNewPrivileges those steps fail on every automatic switch (and Omarchy
+# notifies about it). The daemon itself needs and requests no privileges.
 Nice=5
-NoNewPrivileges=yes
 
 [Install]
 WantedBy=graphical-session.target

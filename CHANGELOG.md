@@ -34,6 +34,10 @@ configuration or behaviour; the release notes say how to migrate.
 - Power profiles over D-Bus (power-profiles-daemon), falling back to powerprofilesctl.
 - The refresh rate is re-applied when a Hyprland reload reverts it (Omarchy's
   per-panel settings turned off).
+- Automatic switches (power cable, resume, login) no longer break Omarchy's
+  privileged theme steps: the daemon unit dropped `NoNewPrivileges`, which made the
+  browser-colour and boot-splash steps fail (pkexec) and raised a "Theme not applied
+  everywhere" notification on every automatic switch. Found while filming the demo.
 - Tests: unit tests on simulated hardware, power-event storms, daemon event
   coalescing, bundled-theme ownership, an installer sandbox, and CI with
   ShellCheck.
