@@ -16,6 +16,8 @@ theme as `CREDITS.md`.
 | HUD mark on the Sandevistan wallpapers | drawn by `tools/make-backgrounds.sh`; set in Noto Sans Mono CJK JP and JetBrains Mono, both SIL OFL 1.1, which permits rendering the fonts into images. No font files are distributed. |
 | loop animation (`backgrounds/loops/*.mp4`) | rendered by `tools/make-backgrounds.sh` from the stills below |
 | `docs/banner.svg` | written for this project |
+| `share/sandevistan-control-deck.svg` | the launcher icon, written for this project |
+| `docs/control-deck.jpg` | a screenshot of CONTROL DECK's OVERVIEW in both modes: the panel only, with no wallpaper, desktop or personal content. Text is set in JetBrains Mono and Noto Sans CJK (SIL OFL 1.1); icons are Nerd Fonts glyphs (Material Design Icons, Apache 2.0, via the OFL Nerd Fonts patch) |
 
 ## Third-party photographs
 

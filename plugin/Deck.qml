@@ -28,8 +28,13 @@ PanelWindow {
   Component.onCompleted: {
     if (host && host.section > 0) go(host.section)
     refreshAll()
-    Qt.callLater(function() { deckRoot.entered = true })
+    enterFallback.start()
   }
+  // The entrance waits for the fresh config (about 60 ms), so a reduced-motion
+  // setting changed while the deck was closed is honoured on this very open;
+  // the fallback keeps it prompt if sdvctl is slow.
+  function enter() { if (!entered) { enterFallback.stop(); Qt.callLater(function() { deckRoot.entered = true }) } }
+  Timer { id: enterFallback; interval: 250; onTriggered: deckRoot.enter() }
   onShownChanged: {
     if (shown) { closeTimer.stop(); keys.forceActiveFocus() }
     else if (entered) closeTimer.restart()
@@ -89,7 +94,7 @@ PanelWindow {
     property color line2: hot ? "#2a3658" : "#2b343d"
     property color ink: hot ? "#f5f7fc" : "#e1e7ed"
     property color text: hot ? "#d4dbe8" : "#b4bec8"
-    property color dim: hot ? "#7d89a6" : "#6d7884"
+    property color dim: hot ? "#7d89a6" : "#7b8692"
     property color primary: hot ? "#ff4d00" : "#6fa3b0"
     property color secondary: hot ? "#00e5ff" : "#8fc1cc"
     property color tertiary: hot ? "#ff3388" : "#5d6874"
@@ -184,6 +189,7 @@ PanelWindow {
       var v = code === 0 ? parse(out) : null
       if (v && v.values) { deckRoot.cfgView = v; deckRoot.remember("cfg", v) }
       else deckRoot.toast("bad", "Couldn't read the config: " + lastLine(err || out))
+      deckRoot.enter()
     })
   }
   function readCaps() {

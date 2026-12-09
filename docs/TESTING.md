@@ -33,9 +33,14 @@ had **not** been applied, so runtime D3 was off.
 
 ### CONTROL DECK on hardware (2026-12-09)
 
-Driven on the reference machine through `sdvctl panel` and the shell's IPC, with
-screenshots of the real panel. Synthetic keyboard input was not used: rows marked
-*by hand* still need a person at the keyboard.
+**Owner acceptance:** the project owner used CONTROL DECK hands-on on the reference
+machine and approved it, including a visual review of all nine screenshots
+(every section in SANDEVISTAN and STEALTH, and a transition in progress). This is an
+overall acceptance, not a per-row result: the rows below marked *by hand* have no
+individually recorded result.
+
+The rows with results were driven on the reference machine through `sdvctl panel` and
+the shell's IPC, with screenshots of the real panel. Synthetic keyboard input was not used.
 
 | test | result | evidence |
 |---|---|---|
@@ -48,7 +53,8 @@ screenshots of the real panel. Synthetic keyboard input was not used: rows marke
 | External CLI change while open (`config set stealth.name`) | **pass**: reflected in under 1.5 s | screenshot |
 | Preview with the panel open | **pass**: overlay plays, nothing changes | capture |
 | `hyprctl reload` while open | **pass**: panel stays, refresh rate unchanged | `hyprctl monitors` |
-| Reduced motion | **code review only**: one `calm` flag gates the slide, colour fades, chromatic split and sweep; a still frame can't prove the absence of motion | `Deck.qml`, `DeckHero.qml` |
+| Reduced motion | **pass, after a fix**: the output-gauge sweep stops (0 px changed across six frames, against 1,298 px normally); the entrance slide runs at 0 ms. The first opening after reduced motion was switched on from the CLI used to slide, because it read a cached config; the entrance now waits for the fresh config, and was re-verified. The compositor's short fade that every Omarchy panel gets follows Omarchy's own animation setting (`omarchy toggle animations`) | frame comparison; shell log of the entrance duration |
+| Text contrast (WCAG 2.1) | **pass, after a fix**: computed against the panel's three background tones. STEALTH's secondary text was 3.82:1 and is now 4.64:1; every text colour in both modes now meets AA (4.5:1). Decorative marks and disabled controls are exempt | palette calculation |
 | dGPU policy not switchable (no `setup-gpu`) | **pass**: the options stay available and explained; the tile says *see SYSTEM* | screenshot |
 | Theme selection, sliders and toggles by mouse | **by hand**: not yet done; each runs the same `sdvctl config set` the CLI tests cover | |
 | Automatic switch by unplugging while open | **by hand**: not yet done | |

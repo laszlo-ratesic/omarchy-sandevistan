@@ -282,6 +282,9 @@ deleted.
   what changed.
 - **Animations off in Omarchy** (`omarchy toggle animations`) skips the transition
   entirely, and so does `animate = false`.
+- **CONTROL DECK** follows `reduced_motion` too: no slide, sweep, colour fades or
+  chromatic split. All its text meets WCAG AA contrast in both modes. State is
+  always given in words, not only colour, and everything works from the keyboard.
 - **The transition is never shown over a locked screen**, or when the displays are off.
 - **`sound = false`**, or adjust `volume`. Nothing depends on hearing the sound.
 - **`speed`** slows the transition down (to `0.5`) or speeds it up.
