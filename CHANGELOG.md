@@ -7,7 +7,7 @@ configuration or behaviour; the release notes say how to migrate.
 
 ## [Unreleased]
 
-## [0.1.0] - unreleased (first public release candidate)
+## [0.1.0] - 2026-12-09
 
 ### Added
 - Two modes, SANDEVISTAN and STEALTH, each managing the refresh rate, power profile,

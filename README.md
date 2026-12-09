@@ -135,7 +135,7 @@ What has actually been tested, and how (full record: [docs/TESTING.md](docs/TEST
 | | status |
 |---|---|
 | Omarchy 4.6, Hyprland 0.57 (Lua config), Arch | **verified on hardware** |
-| Hybrid-graphics laptop (Intel + NVIDIA), 60/165 Hz panel, fractional scaling | **verified on hardware**: manual and automatic switching both ways, rapid plugging and unplugging, persistence across reboot, transitions, telemetry, the bar |
+| Hybrid-graphics laptop (Intel + NVIDIA), 60/165 Hz panel, fractional scaling | **verified on hardware**: manual and automatic switching both ways, rapid plugging and unplugging, suspend/resume, persistence across reboot, transitions, telemetry, the bar |
 | Laptops without a discrete GPU; desktops; AMD CPUs; external monitors; USB-C charging; no power-profiles-daemon | **tested in simulation** (automated tests with a simulated system), **not yet on real hardware**. Reports welcome: there's an issue template for it. |
 | AMD discrete GPUs in hybrid laptops | **untested** |
 | Omarchy 3.x (hyprlang config), other distros, other compositors | **not supported** |

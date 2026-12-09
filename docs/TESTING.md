@@ -24,22 +24,19 @@ had **not** been applied, so runtime D3 was off.
 | Rapid AC changes: four changes in about 13 s | **pass**: coalesced into a few runs, final mode matches the final power source, no errors | log, 2026-12-09 08:18:34–08:18:51 |
 | Persist across reboot: STEALTH set and held, reboot, then `auto on` | **pass**: the boot sync kept STEALTH (refresh, profile, GPU, wallpaper ok); `auto on` switched to SANDEVISTAN | log 08:29:46–08:31:12; journal boot boundary 08:29:58 → 08:30:34 |
 | Power change around a lock or display-off | **pass**: switched to STEALTH, correctly without animation over the lock screen | log 08:28:48 |
-| **Suspend/resume** | **not exercised.** The system journal records no kernel suspend during the test, and sdvd never logged `resumed`. The correct outcome above came from the power-source event, not the resume handler. | journal: no `PM: suspend entry` in that boot. **Re-test pending** (below). |
+| **Suspend/resume**, unplugged while asleep, then replugged | **pass**: woke on battery; `sdvd: resumed` → STEALTH without animation in 0.79 s (60 Hz, power-saver, wallpaper, theme ✓); replugged → SANDEVISTAN animated in 1.60 s (165 Hz, performance ✓); both `ok=True` | journal `PM: suspend entry (s2idle)` 2026-12-09 11:12:04, `suspend exit` 11:12:19; log 11:12:19–11:12:35 |
 | Bundled themes, applied in real switches | **pass** (reported) | manual |
 | Reduced motion, custom names, speed 2.0 (via `preview`) | **pass** | frame captures |
 | Automatic switch completes Omarchy's privileged theme steps | **failed, fixed**: with `NoNewPrivileges` in the daemon unit, each automatic switch failed Omarchy's pkexec steps (browser colours, boot splash) and raised a notification. Fixed 2026-12-09; re-verified the same day with a real unplug: the automatic STEALTH switch completed with no failed theme steps and no notification | Omarchy `theme-set.log`: "pkexec must be setuid root"; footage of the notification |
 | Live install/update on an existing setup, with the user's own `sandevistan` and `stealth` themes | **pass**: the user's themes and config untouched; bundled themes installed beside them as `-sdv` | installer output, `ls`, `sdvctl config get` |
 | Tests leave the host alone | **pass**: config, state, session (theme, refresh, profile) and log fingerprinted identical before and after the full suite | sha256 of file list, sizes and mtimes |
 
-### Re-test: suspend/resume
+### How suspend/resume was tested
 
-1. Plugged in, in SANDEVISTAN, with auto on. Run `systemctl suspend` from a terminal
-   (closing the lid on AC may not suspend, depending on logind's lid settings).
-2. While it's asleep, unplug it. Wake it and unlock.
-3. Expected within about 3 s:
-   - STEALTH, at 60 Hz and power-saver;
-   - `grep resumed ~/.local/state/sandevistan/sandevistan.log` shows `sdvd: resumed`;
-   - `journalctl -b | grep "PM: suspend entry"` confirms the machine really slept.
+1. Plugged in, in SANDEVISTAN, with auto on: `systemctl suspend`.
+2. Unplugged while asleep, then woke and unlocked; replugged after a few seconds.
+3. Checked the log for `sdvd: resumed` and the switch results, and the journal for a
+   real `PM: suspend entry`.
 
 ## Automated (`tests/run.sh`, CI)
 
