@@ -1,0 +1,76 @@
+{
+  "_comment": "Sources for themes/stealth/backgrounds. All openly licensed; ASSETS.md carries the attribution that must travel with them.",
+  "hud": false,
+  "loops": false,
+  "images": [
+    {
+      "out": "1-fog-towers",
+      "title": "Foggy London skyscrapers",
+      "author": "Rob Bye (via Unsplash, 2017)",
+      "license": "CC0 1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "page": "https://commons.wikimedia.org/wiki/File:Foggy_London_skyscrapers_(Unsplash).jpg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/c/c8/Foggy_London_skyscrapers_%28Unsplash%29.jpg",
+      "sha1": "6c4bc0b75fc2e74889bf93deefa65b3067f257f8",
+      "gravity": "center",
+      "grade": {
+        "saturation": 8,
+        "tint": "#0d1820",
+        "tint_strength": 40,
+        "brightness": 58,
+        "level": "0%,100%,1.15"
+      }
+    },
+    {
+      "out": "2-dark-alley",
+      "title": "A quiet dimly lit alley at night with a lone parked car",
+      "author": "PattayaPatrol",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "page": "https://commons.wikimedia.org/wiki/File:DSCF1209_A_quiet_dimly_lit_alley_at_night_with_a_lone_parked_car_near_the_glow_of_a_streetlamp_flanked_by_high_walls_and_buildings.jpg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/c/ca/DSCF1209_A_quiet_dimly_lit_alley_at_night_with_a_lone_parked_car_near_the_glow_of_a_streetlamp_flanked_by_high_walls_and_buildings.jpg",
+      "sha1": "fab2b2c62bf3e22f9ab43991143deb9188bab256",
+      "gravity": "center",
+      "grade": {
+        "saturation": 22,
+        "tint": "#0d1820",
+        "tint_strength": 45,
+        "level": "8%,100%,0.75"
+      }
+    },
+    {
+      "out": "3-underpass",
+      "title": "West Side Highway underside looking N",
+      "author": "Steven Zane (HAER, Library of Congress)",
+      "license": "Public domain",
+      "license_url": "https://www.loc.gov/pictures/collection/hh/",
+      "page": "https://commons.wikimedia.org/wiki/File:West_Side_Highway_underside_looking_N.jpg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/6/67/West_Side_Highway_underside_looking_N.jpg",
+      "sha1": "dde2575bc4dfd8c92a0814852ad63b78a4792409",
+      "gravity": "center",
+      "grade": {
+        "saturation": 0,
+        "tint": "#0d1820",
+        "tint_strength": 50,
+        "level": "18%,100%,0.6"
+      }
+    },
+    {
+      "out": "4-grey-grid",
+      "title": "A foggy day",
+      "author": "jesse orrico (via Unsplash, 2017)",
+      "license": "CC0 1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "page": "https://commons.wikimedia.org/wiki/File:A_foggy_day_(Unsplash).jpg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/d/da/A_foggy_day_%28Unsplash%29.jpg",
+      "sha1": "990c3f581f7ff27da2c069061a144392a9e809f1",
+      "gravity": "center",
+      "grade": {
+        "saturation": 0,
+        "tint": "#0d1820",
+        "tint_strength": 30,
+        "level": "4%,100%,0.85"
+      }
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "_comment": "Sources for themes/sandevistan/backgrounds. All openly licensed; ASSETS.md carries the attribution that must travel with them.",
+  "hud": true,
+  "loops": true,
+  "images": [
+    {
+      "out": "1-golden-gai",
+      "title": "2024-10-20 Shinjuku Golden Gai at night",
+      "author": "Alexkom000",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "page": "https://commons.wikimedia.org/wiki/File:2024-10-20_Shinjuku_Golden_Gai_at_night.jpg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/d/dd/2024-10-20_Shinjuku_Golden_Gai_at_night.jpg",
+      "sha1": "4153a68db5788f14804e14561152c9c8a06fba22",
+      "gravity": "center",
+      "glitch": [
+        3.0,
+        8.4
+      ],
+      "grade": {
+        "saturation": 118,
+        "tint": "#1a1040",
+        "tint_strength": 34
+      }
+    },
+    {
+      "out": "2-neon-rain",
+      "title": "Alone",
+      "author": "Romain Guy",
+      "license": "CC0 1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "page": "https://commons.wikimedia.org/wiki/File:Alone_(16974639801).jpg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/5/5d/Alone_%2816974639801%29.jpg",
+      "sha1": "72b0359afdc7937dbf63eabd075d3085bf65d449",
+      "gravity": "center",
+      "glitch": [
+        1.6,
+        7.2
+      ],
+      "grade": {
+        "saturation": 118,
+        "tint": "#1a1040",
+        "tint_strength": 28
+      }
+    },
+    {
+      "out": "3-tokyo-tower",
+      "title": "Tokyo Tower, Minato City",
+      "author": "David Kernan",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "page": "https://commons.wikimedia.org/wiki/File:Tokyo_Tower,_Minato_City.jpg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/6/6d/Tokyo_Tower%2C_Minato_City.jpg",
+      "sha1": "22eed64a36ef73139feaf01fe0764b774e2b6235",
+      "gravity": "center",
+      "glitch": [
+        4.4,
+        10.1
+      ],
+      "grade": {
+        "saturation": 118,
+        "tint": "#1a1040",
+        "tint_strength": 28
+      }
+    },
+    {
+      "out": "4-akachochin",
+      "title": "道頓堀 大阪 Osaka (2番目に)",
+      "author": "Toomore Chiang",
+      "license": "CC BY 2.0",
+      "license_url": "https://creativecommons.org/licenses/by/2.0/",
+      "page": "https://commons.wikimedia.org/wiki/File:2%E7%95%AA%E7%9B%AE%E3%81%AB_(22035861012).jpg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/d/d0/2%E7%95%AA%E7%9B%AE%E3%81%AB_%2822035861012%29.jpg",
+      "sha1": "c25976964858127f962feae7a9dd873089944cfc",
+      "gravity": "center",
+      "glitch": [
+        2.2,
+        9.0
+      ],
+      "grade": {
+        "saturation": 122,
+        "tint": "#1a1040",
+        "tint_strength": 32
+      }
+    }
+  ]
+}

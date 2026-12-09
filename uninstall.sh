@@ -1,11 +1,11 @@
 #!/bin/bash
 # SANDEVISTAN / STEALTH uninstaller.
 #
-#   uninstall.sh           remove the program, plugin, daemon, Hyprland blocks and shortcuts;
-#                          switches to your AC mode first (your own theme); keeps your config,
-#                          the Stealth theme and backups
-#   uninstall.sh --purge   also remove config, state, backups, and the Stealth theme if this
-#                          project installed it
+#   uninstall.sh           remove the program, plugin, daemon, Hyprland blocks and shortcuts,
+#                          and restore the theme you had before installing; keeps your config,
+#                          the bundled themes and backups
+#   uninstall.sh --purge   also remove config, state, backups, and the bundled themes' files
+#                          (only files you haven't changed; anything you added or edited stays)
 #   --yes                  don't ask
 #
 # Root-owned dGPU files (from `sdvctl setup-gpu`) must be removed first with
@@ -56,9 +56,37 @@ if ((!YES)); then
   [[ $a == [yY]* ]] || { echo "cancelled"; exit 1; }
 fi
 
+theme_before=$(jq -r '.theme_before // empty' "$DATA/install.json" 2>/dev/null || true)
+current_theme() { cat "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/current/theme.name" 2>/dev/null || true; }
+
 if [[ -x $BIN/sdvctl ]]; then
+  # Leave the hardware in its normal (AC) state: profile, refresh rate, dGPU.
   say "returning to your AC mode"
   "$BIN/sdvctl" set sandevistan --no-anim --force -q >/dev/null 2>&1 || true
+fi
+if [[ -n $theme_before && $theme_before != "$(current_theme)" ]] &&
+  [[ -d $THEMES/$theme_before || -d ${OMARCHY_PATH:-/usr/share/omarchy}/themes/$theme_before ]]; then
+  say "restoring your theme: $theme_before"
+  omarchy-theme-set "$theme_before" >/dev/null 2>&1 || echo "  could not restore it; pick one with: omarchy-theme-set <name>" >&2
+fi
+
+# Bundled themes are found by their manifest, so this works even without install.json.
+managed_themes=()
+for d in "$THEMES"/*/; do
+  d=${d%/}
+  [[ -f $d/.sandevistan && ! -L $d ]] && managed_themes+=("$(basename "$d")")
+done
+if ((PURGE)) && ((${#managed_themes[@]})); then
+  say "removing the bundled themes' files"
+  for t in "${managed_themes[@]}"; do
+    if [[ $t == "$(current_theme)" ]]; then
+      echo "  $t is your current theme; kept (switch themes, then run this again with --purge)" >&2
+      continue
+    fi
+    r=$(python3 -I "$DATA/uninstall-themes.py" remove "$THEMES" "$t") || { echo "  $t: could not clean up; left as is" >&2; continue; }
+    kept=$(jq -r '.kept | length' <<<"$r")
+    ((kept)) && echo "  $t: kept $kept file(s) you added or changed, in $THEMES/$t"
+  done
 fi
 
 say "stopping the daemon"
@@ -106,20 +134,11 @@ say "removing the program"
 for l in "$BIN/sdvctl" "$BIN/sdvd"; do
   [[ -L $l && $(readlink "$l") == "$DATA"/* ]] && remove "$l"
 done
-theme_ours=false; [[ -e $THEMES/stealth/.sandevistan ]] && theme_ours=true # the marker only install.sh writes
 remove "$DATA/lib" "$DATA/plugin" "$DATA/system" "$DATA/sdvctl" "$DATA/sdvd" "$DATA/README.md" "$DATA/VERSION" "$DATA/install.json"
 
 if ((PURGE)); then
   say "purging config and state"
-  if [[ $theme_ours == true && -e $THEMES/stealth/.sandevistan ]]; then
-    current=$(cat "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/current/theme.name" 2>/dev/null || true)
-    if [[ $current == stealth ]]; then
-      echo "  the Stealth theme is in use; kept (switch themes, then remove $THEMES/stealth)"
-    else
-      remove "$THEMES/stealth"
-    fi
-  fi
-  remove "$CONF/sandevistan" "$STATE" "$DATA/uninstall.sh"
+  remove "$CONF/sandevistan" "$STATE" "$DATA/uninstall.sh" "$DATA/uninstall-themes.py"
   remove "$DATA/backups"
   rmdir "$DATA" 2>/dev/null || true
 else
@@ -127,4 +146,5 @@ else
 fi
 
 hyprctl reload >/dev/null 2>&1 || true
-say "done$( ((PURGE)) || echo "; kept: your config ($CONF/sandevistan), the Stealth theme, backups in $DATA/backups")"
+kept_themes=$( ((${#managed_themes[@]})) && echo ", the bundled themes (${managed_themes[*]})")
+say "done$( ((PURGE)) || echo "; kept: your config ($CONF/sandevistan)$kept_themes, backups in $DATA/backups")"

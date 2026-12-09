@@ -1,0 +1,36 @@
+# Sandevistan — 神経接続 // 覚醒 // 加速
+# Palette from the SANDEVISTAN design tokens (--sand-*)
+mode = "dark"
+
+accent = "#ff4d00"          # --sand-accent-solid
+selection = "#2a1410"
+muted = "#3a4258"
+
+splash_accent = "#ff4d00"
+splash_foreground = "#e6ebf5"
+
+background = "#080c18"      # --sand-surface-bg
+dark_background = "#06080f" # --sand-bg-base
+darker_background = "#030408"
+lighter_background = "#121a2c"
+
+foreground = "#d4dbe8"      # --sand-text-primary
+dark_foreground = "#6b7894" # --sand-text-secondary
+light_foreground = "#e6ebf5"
+bright_foreground = "#f5f7fc"
+
+red = "#ff2d2d"
+yellow = "#ffb627"          # --sand-status-warning
+orange = "#ff6b00"
+green = "#3ddc84"           # --sand-status-nominal
+cyan = "#00e5ff"
+blue = "#4d8dff"
+magenta = "#ff3388"
+brown = "#8a3a14"
+
+bright_red = "#ff5c5c"
+bright_yellow = "#ffd700"
+bright_green = "#6af0a6"
+bright_cyan = "#7ffcff"
+bright_blue = "#80b0ff"
+bright_magenta = "#ff6fae"

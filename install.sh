@@ -9,7 +9,7 @@
 #   --bind-toggle COMBO   shortcut for switching   (default "SUPER + CTRL + ALT + S")
 #   --bind-auto COMBO     shortcut for auto on/off (default "SUPER + SHIFT + CTRL + S")
 #   --no-bar              don't put the indicator on the bar
-#   --no-theme            don't install the Stealth theme
+#   --no-themes           don't install the bundled Sandevistan and Stealth themes
 #
 # User-level only: nothing here needs root. Idempotent: run it again to update.
 # Every user file it edits is backed up first; `uninstall.sh` reverses it.
@@ -41,7 +41,7 @@ while (($#)); do
     --bind-toggle) BIND_TOGGLE=${2:?}; shift ;;
     --bind-auto) BIND_AUTO=${2:?}; shift ;;
     --no-bar) BAR=0 ;;
-    --no-theme) THEME=0 ;;
+    --no-themes | --no-theme) THEME=0 ;;
     -h | --help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
@@ -123,8 +123,26 @@ if ((BINDINGS)); then
   auto_state=$(check_combo "$BIND_AUTO" "Sandevistan auto switching")
 fi
 
-existing_theme=0
-[[ -d $THEMES/stealth && ! -e $THEMES/stealth/.sandevistan ]] && existing_theme=1
+# Bundled themes: where each would go, and what an update would change.
+# Never writes into a theme that isn't ours (see lib/sdv/themes.py).
+themes_py() { PYTHONPATH="$SRC/lib" python3 -m sdv.themes "$@"; }
+current_theme=$(cat "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/current/theme.name" 2>/dev/null || true)
+declare -A theme_plan=()
+if ((THEME)); then
+  for t in sandevistan stealth; do theme_plan[$t]=$(themes_py plan "$SRC/themes/$t" "$THEMES"); done
+fi
+describe_theme() { # describe_theme <id>
+  jq -r --arg themes "$THEMES" '
+    def n(a): (a|length);
+    if .state == "blocked" then "left alone: you have your own \(.theme) and \(.theme)-sdv themes"
+    else "\($themes)/\(.dir)"
+      + (if .collision then "  (you have your own '"'"'\(.theme)'"'"' theme: untouched)" else "" end)
+      + (if .state == "new" then "  new"
+         else "  update: \(n(.add)+n(.update)+n(.remove)) file(s)"
+           + (if n(.keep_modified) > 0 then ", keeping \(n(.keep_modified)) you changed" else "" end)
+         end)
+    end' <<<"${theme_plan[$1]}"
+}
 
 # ---------------------------------------------------------------------------
 # 2. plan
@@ -143,8 +161,10 @@ else
   note "shortcuts      none (--no-bindings)"
 fi
 if ((THEME)); then
-  if ((existing_theme)); then note "Stealth theme  you already have a theme named 'stealth': left untouched"
-  else note "Stealth theme  $THEMES/stealth"; fi
+  note "themes         $(describe_theme sandevistan)"
+  note "               $(describe_theme stealth)"
+else
+  note "themes         none (--no-themes)"
 fi
 note "config         ${CONF}/sandevistan/config.toml (kept if it exists)"
 ((${#legacy[@]})) && note "replaces       older copy of this plugin: ${legacy[*]}"
@@ -194,9 +214,10 @@ mkdir -p "$DATA" "$BIN" "$STATE"
 stage=$(mktemp -d "$DATA/.install.XXXXXX")
 cp -r "$SRC/lib" "$SRC/system" "$SRC/plugin" "$stage/"
 cp "$SRC/bin/sdvctl" "$SRC/bin/sdvd" "$SRC/uninstall.sh" "$SRC/README.md" "$SRC/VERSION" "$stage/"
+cp "$SRC/lib/sdv/themes.py" "$stage/uninstall-themes.py" # uninstall.sh --purge needs it after lib/ is gone
 find "$stage" -name __pycache__ -prune -exec rm -rf {} +
 chmod +x "$stage/sdvctl" "$stage/sdvd" "$stage/uninstall.sh"
-for item in lib system plugin sdvctl sdvd uninstall.sh README.md VERSION; do
+for item in lib system plugin sdvctl sdvd uninstall.sh uninstall-themes.py README.md VERSION; do
   rm -rf "${DATA:?}/$item"
   mv "$stage/$item" "$DATA/$item"
 done
@@ -205,28 +226,38 @@ ln -sfn "$DATA/sdvctl" "$BIN/sdvctl"
 ln -sfn "$DATA/sdvd" "$BIN/sdvd"
 sdvctl() { "$BIN/sdvctl" "$@"; }
 
-theme_installed=0
-if ((THEME)) && ((!existing_theme)); then
-  hot "Stealth theme"
-  mkdir -p "$THEMES/stealth"
-  cp -rn "$SRC/themes/stealth/." "$THEMES/stealth/"
-  touch "$THEMES/stealth/.sandevistan"
-  theme_installed=1
+declare -A theme_dir=([sandevistan]="" [stealth]="")
+if ((THEME)); then
+  hot "themes"
+  mkdir -p "$THEMES"
+  for t in sandevistan stealth; do
+    r=$(themes_py install "$SRC/themes/$t" "$THEMES" "$VERSION")
+    theme_dir[$t]=$(jq -r '.dir // ""' <<<"$r")
+    if [[ -z ${theme_dir[$t]} ]]; then
+      warn "$t theme not installed: $(describe_theme $t)"
+    else
+      note "$t → ${theme_dir[$t]}"
+      jq -r '.keep_modified[]? | "    kept your changed " + .' <<<"$r"
+    fi
+  done
 fi
 
 hot "config and state"
 if [[ ! -f $CONF/sandevistan/config.toml ]]; then
   sdvctl config show >/dev/null
-  # Sandevistan is "your desktop, unleashed": without a theme of that name,
-  # it keeps the theme you use now.
-  current=$(cat "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/current/theme.name" 2>/dev/null || true)
-  if [[ ! -d $THEMES/sandevistan && ! -d ${OMARCHY_PATH:-/usr/share/omarchy}/themes/sandevistan ]]; then
-    sdvctl config set sandevistan.theme "${current:-}" >/dev/null
-    note "Sandevistan mode keeps your current theme (${current:-unchanged})"
-  fi
-  if ((!theme_installed)) && [[ ! -d $THEMES/stealth ]]; then
-    sdvctl config set stealth.theme "" >/dev/null
-  fi
+  # Each mode uses its bundled theme. With --no-themes: a theme of that name
+  # if you have one; otherwise Sandevistan keeps your current theme and
+  # Stealth leaves the theme alone.
+  for t in sandevistan stealth; do
+    use=${theme_dir[$t]}
+    if [[ -z $use ]]; then
+      if [[ -d $THEMES/$t || -d ${OMARCHY_PATH:-/usr/share/omarchy}/themes/$t ]]; then use=$t
+      elif [[ $t == sandevistan ]]; then use=$current_theme
+      fi
+    fi
+    sdvctl config set "$t.theme" "$use" >/dev/null
+    note "$t mode theme: ${use:-unchanged}"
+  done
 fi
 sdvctl config check >/dev/null || warn "config has problems: sdvctl config check"
 sdvctl sync -q >/dev/null 2>&1 || true # writes the mode and look state files
@@ -312,10 +343,24 @@ if [[ -n ${errs//[[:space:]]/} && $errs != "no errors" ]]; then
 fi
 
 # What uninstall.sh needs to know.
-jq -n --arg v "$VERSION" --arg id "$PLUGIN_ID" --argjson theme "$theme_installed" \
+# theme_before is the theme you had before the first install; uninstall
+# restores it. Kept across updates.
+before=$(jq -r '.theme_before // empty' "$DATA/install.json" 2>/dev/null || true)
+[[ -f $DATA/install.json ]] || before=$current_theme
+jq -n --arg v "$VERSION" --arg id "$PLUGIN_ID" --arg before "$before" \
+  --arg st "${theme_dir[sandevistan]}" --arg sl "${theme_dir[stealth]}" \
   --arg backup "$BACKUP" --arg at "$(date -Is)" \
-  '{version: $v, plugin: $id, stealth_theme_installed: ($theme == 1), last_backup: $backup, installed_at: $at}' \
-  >"$DATA/install.json"
+  '{version: $v, plugin: $id, theme_before: $before, themes: {sandevistan: $st, stealth: $sl},
+    last_backup: $backup, installed_at: $at}' \
+  >"$DATA/install.json.new"
+if [[ -f $DATA/install.json ]]; then
+  # Keep theme dirs recorded by earlier installs when this run skipped themes.
+  jq -s '.[1] as $new | .[0] as $old | $new
+    | .themes.sandevistan = ($new.themes.sandevistan | if . == "" then ($old.themes.sandevistan // "") else . end)
+    | .themes.stealth = ($new.themes.stealth | if . == "" then ($old.themes.stealth // "") else . end)' \
+    "$DATA/install.json" "$DATA/install.json.new" >"$DATA/install.json.tmp" && mv "$DATA/install.json.tmp" "$DATA/install.json.new"
+fi
+mv "$DATA/install.json.new" "$DATA/install.json"
 
 echo
 [[ -d $BACKUP ]] && hot "backups in $BACKUP"
