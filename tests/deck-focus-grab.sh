@@ -55,21 +55,23 @@ chmod +x "$T/home/.local/bin/sdvctl"
 mkdir -p "$T/qs"
 ln -s "$SHELL_DIR/Commons" "$T/qs/Commons"
 ln -s "$SHELL_DIR/Ui" "$T/qs/Ui"
-cp -r "$PLUGIN" "$T/qs/plugin"
+cp -R "$PLUGIN" "$T/qs/plugin"
 cp tests/runtime/deck/shell.qml "$T/qs/shell.qml"
 
 # --- a nested Hyprland of our own, with a headless output shaped like the reporter's
 cat >"$T/nested.lua" <<'EOF'
 hl.config({ misc = { disable_hyprland_logo = true, disable_splash_rendering = true } })
 EOF
-before_sock=$(cd "$XDG_RUNTIME_DIR" && ls -d wayland-[0-9]* 2>/dev/null | grep -v lock | sort || true)
+# Wayland sockets in the runtime dir (the .lock files beside them aren't sockets).
+wl_sockets() { local f; for f in "$XDG_RUNTIME_DIR"/wayland-[0-9]*; do [[ -S $f ]] && echo "${f##*/}"; done | sort; }
+before_sock=$(wl_sockets)
 before_sig=$(ls "$XDG_RUNTIME_DIR/hypr" 2>/dev/null | sort || true)
 Hyprland -c "$T/nested.lua" >"$T/hyprland.log" 2>&1 &
 HYPR_PID=$!
 SOCK="" SIG=""
 for _ in $(seq 50); do
   sleep 0.2
-  SOCK=$(comm -13 <(echo "$before_sock") <(cd "$XDG_RUNTIME_DIR" && ls -d wayland-[0-9]* 2>/dev/null | grep -v lock | sort) | head -1)
+  SOCK=$(comm -13 <(echo "$before_sock") <(wl_sockets) | head -1)
   SIG=$(comm -13 <(echo "$before_sig") <(ls "$XDG_RUNTIME_DIR/hypr" 2>/dev/null | sort) | head -1)
   [[ -n $SOCK && -n $SIG ]] && break
 done
