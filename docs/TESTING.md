@@ -164,12 +164,18 @@ What each kind of evidence proves, kept apart on purpose:
 | real network (2026-12-11) | `sdvctl update --check` against GitHub's API reports 0.1.0 with no installable archive; a v0.1.0 asset downloads through GitHub's real redirect host | the download of a signed archive |
 | `tools/stage-release.sh vX.Y.Z` | the real signed draft (production key) installs with the real updater | not yet run: needs a tagged, signed draft |
 | `tools/stage-release.sh vX.Y.Z --live` | the published release over HTTPS, as users get it | not yet run: after publishing |
-| `tools/deck-screenshots.sh` | the seven SOFTWARE states render (fixtures, nested Hyprland) | a real update from the deck |
+| `tests/deck-update-handoff.sh` (22 checks, nested Hyprland, throwaway key) | the **real** deck installed in a sandbox. It checks, then Install; the update runs as a transient unit pinned to the version shown; the installer restarts the shell (a stub that restarts only the harness's shell, by pid); the deck comes back by itself on SYSTEM showing the verified result, with every version agreeing; then a rollback from the terminal, shown as *rolled back*; and a release whose installer fails, put back automatically and shown in the deck. Before it runs, it checks that the restart, `systemd-run` and `hyprctl` resolve to stubs and that the runtime dir is private | the real Omarchy shell and the real `systemd-run`: the stubs stand in for both |
+| `tools/deck-screenshots.sh` | the eight SOFTWARE states render (fixtures, nested Hyprland) | |
 
-Not yet verified: a real update started from CONTROL DECK in the live shell
-(handoff, shell restart, the deck reopening on SYSTEM). It needs a newer signed
-release than the installed one, so it is the first manual check after 0.2.0 is
-published, either from a 0.2.0 install to 0.2.1 or with a staged release.
+Not yet verified: an update started from CONTROL DECK in the **live** Omarchy shell,
+with the real `systemd-run`. That needs a newer signed release than the installed
+one. The handoff test above covers the same path in isolation, and
+`tools/stage-release.sh` runs it against the real signed draft. In the live shell,
+it is the first manual check when 0.2.1 exists.
+
+Seen once, not since: one run of the handoff test (2026-12-11) failed at
+*Install starts the update*, before the test printed the deck's reply. The next 4
+runs passed. The reply is now printed, so if it recurs, the cause will show.
 
 ## Automated (`tests/run.sh`, CI)
 

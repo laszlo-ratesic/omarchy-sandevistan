@@ -7,6 +7,11 @@
 #   tools/stage-release.sh vX.Y.Z --live    the PUBLISHED release, over HTTPS
 #                                           exactly as users get it (smoke test)
 #
+# Then, in a Wayland session, the same release through CONTROL DECK's Install
+# (tests/deck-update-handoff.sh: nested compositor, the real deck, the shell
+# restart and reopen, rollback). Without a session that part is reported as
+# skipped, not passed.
+#
 # The draft's real assets go into a local feed (SDV_UPDATE_FEED). The feed only
 # changes where bytes come from: they must still verify against the
 # release-signers shipped in this checkout, i.e. the production key. Nothing
@@ -24,8 +29,16 @@ trap '[[ -n $w && -d $w ]] && rm -rf -- "$w"' EXIT
 if [[ $mode == --live ]]; then
   [[ $(gh release view "$tag" -R "$REPO" --json isDraft -q .isDraft) == false ]] || die "$tag is not published"
   SDV_STAGE=github SDV_STAGE_VERSION=$v tests/install-sandbox.sh --stage-only
+  deck github
   exit
 fi
+deck() { # deck FEED: the release through CONTROL DECK, if there is a session to nest in
+  if [[ -n ${WAYLAND_DISPLAY:-} ]] && command -v Hyprland >/dev/null; then
+    tests/deck-update-handoff.sh "$1" "$v"
+  else
+    echo "CONTROL DECK handoff: SKIPPED (needs a Wayland session with Hyprland)"
+  fi
+}
 [[ $(gh release view "$tag" -R "$REPO" --json isDraft -q .isDraft) == true ]] || die "$tag is not a draft"
 mkdir "$w/feed"
 gh release download "$tag" -R "$REPO" -D "$w/feed" -p "$name.tar.gz" -p "$name.SHA256SUMS" -p "$name.SHA256SUMS.sig" ||
@@ -40,3 +53,4 @@ jq -n --arg t "$tag" --arg base "https://github.com/$REPO/releases" --argjson a 
              {name: "\($n).SHA256SUMS.sig", size: $g, browser_download_url: "\($base)/download/\($t)/\($n).SHA256SUMS.sig"}]}]' \
   >"$w/feed/releases.json"
 SDV_STAGE=$w/feed SDV_STAGE_VERSION=$v tests/install-sandbox.sh --stage-only
+deck "$w/feed"
