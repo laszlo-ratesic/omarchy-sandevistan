@@ -17,7 +17,7 @@ cd "$(dirname "$0")/.."
 git rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null || die "no tag $tag"
 [[ $(git show "$tag:VERSION") == "$v" ]] || die "VERSION at $tag is $(git show "$tag:VERSION"), not $v"
 [[ $(git show "$tag:plugin/manifest.json" | jq -r .version) == "$v" ]] || die "plugin/manifest.json at $tag doesn't say $v"
-git show "$tag:CHANGELOG.md" | grep -q "^## \[$v\]" || die "CHANGELOG.md at $tag has no [$v] section"
+grep -q "^## \[$v\]" < <(git show "$tag:CHANGELOG.md") || die "CHANGELOG.md at $tag has no [$v] section"
 git cat-file -e "$tag:docs/releases/$tag.md" 2>/dev/null || die "no release notes docs/releases/$tag.md at $tag"
 name=sandevistan-$v
 mkdir -p "$out"

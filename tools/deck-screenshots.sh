@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 ROOT=$PWD
 OUT=${1:?usage: tools/deck-screenshots.sh OUTDIR [STATE...]}; shift
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
-STATES=("$@"); ((${#STATES[@]})) || STATES=(notchecked available confirm progress done rolledback checkfailed)
+STATES=("$@"); ((${#STATES[@]})) || STATES=(notchecked available confirm progress "done" rolledback checkfailed)
 SHELL_DIR=${OMARCHY_SHELL_DIR:-/usr/share/omarchy/shell}
 for c in Hyprland hyprctl qs grim magick; do command -v "$c" >/dev/null || { echo "needs $c" >&2; exit 77; }; done
 
@@ -29,16 +29,16 @@ NOTES='# SANDEVISTAN v0.2.1\n\nA maintenance release.\n\n## Fixed\n- An example 
 now=$(date +%s)
 fixtures() { # fixtures STATE: version.json check.json status.json
   local s=$1 inst=0.2.0
-  [[ $s == done ]] && inst=0.2.1
+  [[ $s == "done" ]] && inst=0.2.1
   printf '{"version":"%s","components":{"program":"%s","cli":"%s","plugin":"%s","record":"%s","consistent":true}}' $inst $inst $inst $inst $inst >"$T/fx/version.json"
   case $s in
-    done) printf '{"installed":"0.2.1","latest":"0.2.1","available":false,"signer":true,"keys":["SHA256:KUBdheBbeR88PElRaURJvmYsgyXTQaNzb1l2g3FlGVQ"],"checked":%s,"url":"%s/tag/v0.2.1","published":"2026-12-20T12:00:00Z","complete":true}' "$now" "$REL" ;;
+    "done") printf '{"installed":"0.2.1","latest":"0.2.1","available":false,"signer":true,"keys":["SHA256:KUBdheBbeR88PElRaURJvmYsgyXTQaNzb1l2g3FlGVQ"],"checked":%s,"url":"%s/tag/v0.2.1","published":"2026-12-20T12:00:00Z","complete":true}' "$now" "$REL" ;;
     checkfailed) printf '{"error":{"code":"offline","message":"couldn'"'"'t reach GitHub (Temporary failure in name resolution); nothing was changed"}}' ;;
     *) printf '{"installed":"0.2.0","latest":"0.2.1","available":true,"signer":true,"keys":["SHA256:KUBdheBbeR88PElRaURJvmYsgyXTQaNzb1l2g3FlGVQ"],"checked":%s,"url":"%s/tag/v0.2.1","published":"2026-12-20T12:00:00Z","complete":true,"notes":"%s"}' "$now" "$REL" "$NOTES" ;;
   esac >"$T/fx/check.json"
   case $s in
     progress) printf '{"state":"verifying","from":"0.2.0","to":"0.2.1","url":"%s/tag/v0.2.1","message":"checking the signature and checksum","pid":1,"updated":%s}' "$REL" "$now" ;;
-    done) printf '{"state":"done","from":"0.2.0","to":"0.2.1","url":"%s/tag/v0.2.1","message":"updated to 0.2.1","verified":{"signature":"sandevistan-release","sha256":"3f1c9a0d5be27e4a8c61f0b9d2e7a4c5b8f1e0d9c2a7b6e5f4d3c2b1a0f9e8d7"},"finished":%s,"checked_versions":true}' "$REL" "$now" ;;
+    "done") printf '{"state":"done","from":"0.2.0","to":"0.2.1","url":"%s/tag/v0.2.1","message":"updated to 0.2.1","verified":{"signature":"sandevistan-release","sha256":"3f1c9a0d5be27e4a8c61f0b9d2e7a4c5b8f1e0d9c2a7b6e5f4d3c2b1a0f9e8d7"},"finished":%s,"checked_versions":true}' "$REL" "$now" ;;
     rolledback) printf '{"state":"rolled-back","from":"0.2.0","to":"0.2.1","url":"%s/tag/v0.2.1","message":"the installer stopped with exit code 1. 0.2.0 was put back and works as before.","verified":{"signature":"sandevistan-release","sha256":"3f1c9a0d5be27e4a8c61f0b9d2e7a4c5b8f1e0d9c2a7b6e5f4d3c2b1a0f9e8d7"},"finished":%s}' "$REL" "$now" ;;
     *) echo '{"state":"none"}' ;;
   esac >"$T/fx/status.json"
@@ -58,7 +58,7 @@ esac
 EOF
 chmod +x "$T/home/.local/bin/sdvctl"
 mkdir -p "$T/qs"; ln -s "$SHELL_DIR/Commons" "$T/qs/Commons"; ln -s "$SHELL_DIR/Ui" "$T/qs/Ui"
-cp -r plugin "$T/qs/plugin"; cp tests/runtime/deck/screens/shell.qml "$T/qs/shell.qml"
+cp -R plugin "$T/qs/plugin"; cp tests/runtime/deck/screens/shell.qml "$T/qs/shell.qml"
 
 echo 'hl.config({ misc = { disable_hyprland_logo = true, disable_splash_rendering = true } })' >"$T/nested.lua"
 wl_sockets() {

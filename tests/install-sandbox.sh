@@ -470,6 +470,7 @@ if command -v ssh-keygen >/dev/null; then
   cp "$H/.config/sandevistan/config.toml" "$T/upd-config"
 
   mkrel 0.9.1
+  # shellcheck disable=SC2034 # read inside check's eval
   out=$(sdv update --check)
   check "update --check: newer stable found, drafts and prereleases ignored" "[[ \$? -eq 0 ]] && grep -q '$CUR → 0.9.1' <<<\"\$out\""
   sdv update --dry-run >"$T/out-upd-dry" 2>&1
@@ -483,6 +484,7 @@ if command -v ssh-keygen >/dev/null; then
   check "after update: config byte for byte" "cmp -s '$T/upd-config' '$H/.config/sandevistan/config.toml'"
   check "after update: choices kept (custom deck key, no bar)" "grep -q 'SUPER + F12' '$H/.config/hypr/bindings.lua' && ! jq -e '[.bar.layout[]?[]? | (.id? // .)] | index(\"sandevistan.core\")' '$H/.config/omarchy/shell.json' >/dev/null"
   check "after update: status says done" "[[ \$(sdv update --status --json | jq -r .state) == done ]]"
+  # shellcheck disable=SC2034 # read inside check's eval
   out=$(sdv update --check)
   check "after update: up to date" "grep -q 'up to date: 0.9.1' <<<\"\$out\""
 
