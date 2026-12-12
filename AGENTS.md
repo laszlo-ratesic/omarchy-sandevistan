@@ -65,6 +65,6 @@ valid; it just wasn't tied to what shipped.
   verification step checks its own tool's status.
 
 - **Nothing is published, tagged, merged or posted without the maintainer's
-  explicit approval** (see docs/TESTING.md, and RELEASING.md from 0.2.0).
+  explicit approval** (see [RELEASING.md](RELEASING.md) and docs/TESTING.md).
 - **Never read, copy or handle a private signing key or its passphrase.** Signing
   is done by the maintainer, interactively, on their own machine.
