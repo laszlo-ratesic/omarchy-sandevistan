@@ -202,3 +202,13 @@ Also check:
 
 The 0.1.x releases have no signed assets: they are tags with notes, installed from
 the tag with `install.sh`. 0.1.1 already followed steps 1–4 and 8–10.
+
+## Hardening, not yet done
+
+- **Pin GitHub Actions by commit SHA.** `actions/checkout@v4` and
+  `actions/attest-build-provenance@v2` (ci.yml, release.yml) follow movable tags.
+  `tools/verify-draft.sh` rebuilds the archive locally and refuses a draft that
+  differs, so a tampered action can't change what gets signed. But it runs with
+  the workflow's token and signs the provenance, so pin each action to a full
+  commit SHA with the version as a comment, and update the pins deliberately.
+  Recorded after v0.2.0.
