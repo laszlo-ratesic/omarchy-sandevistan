@@ -7,6 +7,47 @@ configuration or behaviour; the release notes say how to migrate.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-11
+
+### Added
+- **`sdvctl update`: signed, consented, reversible updates.**
+  - Commands: `--check`, `--dry-run`, `--rollback` and `--status`.
+  - Only stable releases newer than yours are offered, and only one signed with the
+    SANDEVISTAN release key installs (`ssh-keygen -Y verify`). A checksum from the
+    same release is never trusted on its own.
+  - It shows the release notes and the installer's own plan, then asks.
+  - It saves your current version first, and puts it back automatically if the
+    install or the version check afterwards fails.
+  - Nothing runs on its own: no background checks, no service, no telemetry.
+  - Trust model and key rotation: [docs/UPDATING.md](docs/UPDATING.md).
+- **CONTROL DECK → SYSTEM → 00 SOFTWARE**, the same thing in the deck:
+  - installed and latest version, *Check for updates*, release notes, and the trusted
+    key;
+  - a confirm step that lists exactly what will happen;
+  - progress, then the verified result or rollback, shown again after the shell
+    restart.
+
+  The install runs outside the shell, so it survives the restart, and the deck
+  reopens on SYSTEM.
+- `sdvctl version [--json]` reports the program, CLI, plugin and install record
+  versions, and says when they disagree or an update was interrupted.
+- Release tooling and process ([RELEASING.md](RELEASING.md)):
+  - a reproducible archive;
+  - a workflow that only drafts, with a build-provenance attestation;
+  - `tools/verify-draft.sh`, which checks repository, commit, workflow and provenance
+    before signing;
+  - `tools/sign-release.sh`, for the maintainer only;
+  - `tools/stage-release.sh`, which installs a signed draft in a sandbox, and the
+    published release with `--live`.
+
+### Changed
+- `sdvctl` reads its version from `VERSION`, so every piece reports the same one.
+- README: Updating is now `sdvctl update`, with the one-time manual step from 0.1.x.
+
+### Security
+- SANDEVISTAN now uses the network, but only when you ask it to check or update,
+  and only GitHub's release API and download hosts over HTTPS.
+
 ## [0.1.1] - 2026-12-11
 
 ### Fixed
@@ -86,3 +127,4 @@ configuration or behaviour; the release notes say how to migrate.
   ShellCheck.
 [#1]: https://github.com/laszlo-ratesic/omarchy-sandevistan/issues/1
 [0.1.1]: https://github.com/laszlo-ratesic/omarchy-sandevistan/releases/tag/v0.1.1
+[0.2.0]: https://github.com/laszlo-ratesic/omarchy-sandevistan/releases/tag/v0.2.0

@@ -152,6 +152,25 @@ on: the installed files must match it (AGENTS.md, Releases and trust).
 9. `sdvctl version` says 0.1.1, and `sdvctl doctor` lists "CONTROL DECK in the shell"
    as OK.
 
+## Updates (0.2.0)
+
+What each kind of evidence proves, kept apart on purpose:
+
+| evidence | proves | doesn't prove |
+|---|---|---|
+| `tests/test_update.py` (59 unit tests, fixtures) | each check refuses what it should: versions, drafts and prereleases, metadata, redirects, sizes, signatures (real `ssh-keygen`, throwaway keys), the signers-file format, replay of an older release, archive traversal, links, devices, limits, status and rollback-point tampering, locking, interruption, rollback | anything about GitHub or a real session |
+| `tests/install-sandbox.sh` 7c (21 checks) | the real updater and the real installer, end to end, in a throwaway HOME with stubbed session tools, from a local feed signed by a throwaway key: install, kept config and choices, rollback, corrupt and foreign-signed archives, traversal, failing installer with automatic rollback, concurrency, interruption, offline | GitHub, the production key, a live shell |
+| staging, negative (2026-12-11) | a well-formed release signed by another key, fed through the staging path with the production `release-signers`: refused ("signature doesn't match a trusted release key"), install untouched | |
+| real network (2026-12-11) | `sdvctl update --check` against GitHub's API reports 0.1.0 with no installable archive; a v0.1.0 asset downloads through GitHub's real redirect host | the download of a signed archive |
+| `tools/stage-release.sh vX.Y.Z` | the real signed draft (production key) installs with the real updater | not yet run: needs a tagged, signed draft |
+| `tools/stage-release.sh vX.Y.Z --live` | the published release over HTTPS, as users get it | not yet run: after publishing |
+| `tools/deck-screenshots.sh` | the seven SOFTWARE states render (fixtures, nested Hyprland) | a real update from the deck |
+
+Not yet verified: a real update started from CONTROL DECK in the live shell
+(handoff, shell restart, the deck reopening on SYSTEM). It needs a newer signed
+release than the installed one, so it is the first manual check after 0.2.0 is
+published, either from a 0.2.0 install to 0.2.1 or with a staged release.
+
 ## Automated (`tests/run.sh`, CI)
 
 | suite | count | covers |
