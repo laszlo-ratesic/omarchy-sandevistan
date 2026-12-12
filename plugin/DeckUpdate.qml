@@ -83,7 +83,7 @@ Column {
       DeckText {
         id: availSub
         pal: su.pal; width: parent.width; elide: Text.ElideRight; font.pixelSize: 9; color: su.pal.dim
-        text: su.d.updateError ? su.d.updateError + " Nothing was changed."
+        text: su.d.updateError ? su.d.updateError + (/nothing was changed/i.test(su.d.updateError) ? "" : " Nothing was changed.")
           : su.available ? "Published " + String(su.chk.published || "").substring(0, 10) + ". Read the notes, then install when you're ready."
           : su.chk ? "Stable releases only; drafts and pre-releases are never offered."
           : su.runState === "done" ? "Check again any time; nothing checks on its own."

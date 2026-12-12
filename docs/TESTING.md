@@ -177,6 +177,30 @@ Seen once, not since: one run of the handoff test (2026-12-11) failed at
 *Install starts the update*, before the test printed the deck's reply. The next 4
 runs passed. The reply is now printed, so if it recurs, the cause will show.
 
+### Manual acceptance for 0.2.0
+
+On the reference laptop, from a clone at the release candidate. Record the commit
+it ran on (AGENTS.md, Releases and trust).
+
+1. `git rev-parse HEAD && ./install.sh` over 0.1.1, the way people will get 0.2.0.
+   Then `tools/check-install.sh HEAD` says "0 differ".
+2. `sdvctl version` says 0.2.0, and that every piece agrees.
+3. `sdvctl update --check` says you're up to date: 0.1.1 is older, and has nothing
+   signed. Nothing else touches the network.
+4. CONTROL DECK → SYSTEM → 00 SOFTWARE shows installed 0.2.0 and *Not checked*.
+   *Check for updates* gives *Up to date*, and the TRUST line shows
+   `SHA256:KUBdheBbeR88PEl…`. Do it with Tab and Space too.
+5. With Wi-Fi off, *Check for updates* gives *Check failed: … nothing was changed*,
+   said once. Turn Wi-Fi back on.
+6. `sdvctl update --rollback` says there is nothing to roll back, because this
+   version was installed by hand.
+7. CONTROL DECK still opens with the shortcut and stays open. A click outside and
+   Esc close it. Do this in both modes.
+
+The deck's Install, its shell restart and rollback are covered by
+`tests/deck-update-handoff.sh`, run against the real signed draft by
+`tools/stage-release.sh`. Live, they first happen with 0.2.1.
+
 ## Automated (`tests/run.sh`, CI)
 
 | suite | count | covers |
