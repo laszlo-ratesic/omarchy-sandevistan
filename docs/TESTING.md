@@ -70,6 +70,52 @@ the shell's IPC, with screenshots of the real panel. Synthetic keyboard input wa
 3. Checked the log for `sdvd: resumed` and the switch results, and the journal for a
    real `PM: suspend entry`.
 
+## Issue #1: CONTROL DECK closes itself as it opens (fixed in 0.1.1)
+
+Reported on a ThinkPad T14s (Omarchy 4.6.1, 1920×1080 at ×1.333, Intel graphics, no
+dGPU). Reproduced, root-caused and fixed on 2026-12-11; not yet confirmed on the
+reporter's machine.
+
+**Cause.** Hyprland 0.57.2 ends any active focus grab when a layer surface that is
+already mapped switches to exclusive keyboard focus (`LayerSurface.cpp`, the
+`!WAS_KEYBOARD_EXCLUSIVE && KEYBOARD_EXCLUSIVE` branch calls `setGrab(nullptr)`); the
+same switch made as part of a layer's first map keeps a grab that includes it. The deck
+switched to exclusive focus when its entrance ran. Commit e46095f (2026-12-09 16:27)
+moved the entrance to after the config read, when the deck is already mapped, so every
+opening ended its own grab and closed.
+
+**Why the 2026-12-09 acceptance was correct.** The hands-on acceptance and all eight
+section screenshots (16:11–16:12) used the build before e46095f, whose entrance ran
+before the first map. That build still works today (15/15, below). e46095f was verified
+for reduced motion by its log line only; a frame capture from that check, kept in the
+project log, shows the deck absent 1.5 s after opening, which was missed.
+
+| reference machine, live shell, `sdvctl panel open`, status after 1.2 s | stayed open |
+|---|---|
+| build before e46095f (the accepted one) | 15/15 |
+| v0.1.0 as released | **0/15** |
+| first candidate fix (focus follows "wanted") | 15/15, but reopening within ~100 ms of a close failed 12/12 |
+| final fix (keyboard focus fixed for the window's life) | 15/15; see the matrix below |
+
+**Final fix, reference machine** (2026-12-11, many windows open on the workspace):
+cold (first open the moment a restarted shell answers) 5/5; CLI 15/15; the shortcut's
+command 10/10; launcher entry (`gtk-launch`) 10/10; the shell's own toggle 10/10; open
+to a section 8/8; reopen 20, 80 and 150 ms after a close 24/24; 25 rapid toggles end
+with one deck, none after close; STEALTH, SANDEVISTAN and reduced motion in each:
+open 24/24, reopen mid-exit 18/18. Opens made while the shell restarts reach the
+outgoing shell and close with it; that is the restart, not the deck.
+
+**Runtime regression test** (`tests/deck-focus-grab.sh`, nested Hyprland, 1920×1080
+×1.333, the reporter's status JSON): v0.1.0 fails 10/10 (phase *open*), the first
+candidate fails 10/10 (phase *reopen during exit*), the final fix passes 20/20. The
+harness opens the deck in a fresh Quickshell process, which maps sooner than the real
+shell, so it also fails the pre-e46095f build that works in practice: it is stricter
+than the shell, never looser.
+
+**Keyboard, nested compositor with the fix:** 2/3/4/1 select sections, Ctrl+PgDn and
+Ctrl+PgUp step through them, Esc closes. Tab traversal, the physical shortcut, the bar
+item and click-outside need a person: see the manual checklist in RELEASING.md.
+
 ## Automated (`tests/run.sh`, CI)
 
 | suite | count | covers |

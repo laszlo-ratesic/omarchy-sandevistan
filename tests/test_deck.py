@@ -269,6 +269,17 @@ class Doctor(Base):
         self.assertEqual(bad[0]["status"], "warn")
         self.assertTrue(bad[0]["help"])
 
+    def test_deck_is_checked_apart_from_the_transition_service(self):
+        # Issue #1: the service answered, so every check was green, while the deck didn't open.
+        answers = {("sandevistan", "phase"): "idle", ("sandevistan-deck", "status"): None}
+        self.core.shell_call = lambda target, method, *a, **k: answers[(target, method)]
+        deck = [c for c in self.core.doctor_checks() if c["label"] == "CONTROL DECK in the shell"]
+        self.assertEqual(deck[0]["status"], "fail")
+        self.assertTrue(deck[0]["help"])
+        answers[("sandevistan-deck", "status")] = "closed"
+        deck = [c for c in self.core.doctor_checks() if c["label"] == "CONTROL DECK in the shell"]
+        self.assertEqual(deck[0]["status"], "ok")
+
 
 class Report(Base):
     def test_identifiers_are_scrubbed(self):
@@ -410,6 +421,32 @@ class Menu(unittest.TestCase):
         s = re.sub(r"(?m)^\s*//[^\n]*(\n|$)", "", f.read_text())
         s = re.sub(r",(\s*[}\]])", r"\1", s)
         self.assertIn("panel open", json.loads(s)["setup.sandevistan"]["action"])
+
+
+class DeckFocusGrab(unittest.TestCase):
+    """Issue #1: the deck closed itself as it opened. Its layer switched to
+    Exclusive keyboard focus in the same update that started its focus grab,
+    and Hyprland cleared the grab at once, which closes the deck. The keyboard
+    must never change while the window is mapped. This guards the binding in CI;
+    tests/deck-focus-grab.sh proves the behaviour in a real compositor."""
+
+    DECK = Path(__file__).resolve().parent.parent / "plugin" / "Deck.qml"
+
+    def binding(self, prop):
+        lines = [l.strip() for l in self.DECK.read_text().splitlines() if l.strip().startswith(prop + ":")]
+        self.assertEqual(len(lines), 1, f"expected one {prop} binding")
+        return lines[0].split(":", 1)[1]
+
+    def test_keyboard_focus_never_changes_while_the_window_lives(self):
+        # Hyprland clears every focus grab when a mapped layer turns Exclusive,
+        # so the binding must be constant: no shown, no wanted, no condition.
+        focus = self.binding("WlrLayershell.keyboardFocus").strip()
+        self.assertEqual(focus, "WlrKeyboardFocus.Exclusive")
+
+    def test_the_grab_still_follows_the_entrance(self):
+        text = self.DECK.read_text()
+        grab = text[text.index("HyprlandFocusGrab {"):]
+        self.assertRegex(grab[:grab.index("}")], r"active:\s*deckRoot\.shown")
 
 
 if __name__ == "__main__":

@@ -7,6 +7,26 @@ configuration or behaviour; the release notes say how to migrate.
 
 ## [Unreleased]
 
+### Fixed
+- CONTROL DECK closed itself as it opened, so `sdvctl panel`, the shortcut, the launcher
+  and the bar's CONTROL DECK item seemed to do nothing ([#1]). Hyprland ends a focus
+  grab whenever a layer that is already on screen switches to exclusive keyboard focus,
+  and the deck made that switch at the moment its grab started. The deck now keeps the
+  same keyboard focus for as long as its window exists, so nothing can end its grab
+  that way: opening, reopening while it slides away, and rapid toggling all hold.
+  Introduced late in the 0.1.0 cycle, after the hands-on acceptance test.
+
+### Added
+- `sdvctl doctor` checks CONTROL DECK on its own (`CONTROL DECK in the shell`); before,
+  only the transition service was checked, so a deck that failed to load still gave
+  a clean report.
+- The deck writes a line to the shell log when its focus grab is cleared within
+  300 ms of opening, without a click, so a deck that closes itself is never silent.
+- `tests/deck-focus-grab.sh`: a runtime regression test that opens the deck in an
+  isolated nested Hyprland (1920×1080 at ×1.333, no dGPU) and fails if it closes
+  itself. It needs a Wayland session, so it runs by hand before a release, not in CI;
+  a static check in the unit tests guards the binding in CI.
+
 ## [0.1.0] - 2026-12-09
 
 ### Added
@@ -53,3 +73,4 @@ configuration or behaviour; the release notes say how to migrate.
 - Tests: unit tests on simulated hardware, power-event storms, daemon event
   coalescing, bundled-theme ownership, an installer sandbox, and CI with
   ShellCheck.
+[#1]: https://github.com/laszlo-ratesic/omarchy-sandevistan/issues/1

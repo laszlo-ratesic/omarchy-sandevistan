@@ -1,0 +1,4 @@
+{"version":"0.1.0","battery":true,"ac":false,"backlight":true,
+ "displays":[{"name":"eDP-1","internal":true,"width":1920,"height":1080,"scale":1.3333334,"hz":60.01,"rates":[48,60.01],"focused":true,"managed":true}],
+ "profiles":["power-saver","balanced","performance"],"gpu":null,
+ "tools":{},"overlay":true,"daemon":"active","hypr_module":true,"panel_settings_disabled":false,"animations":true}
