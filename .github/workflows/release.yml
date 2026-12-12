@@ -20,16 +20,27 @@ jobs:
     steps:
       - name: Dependencies
         run: pacman -Syu --noconfirm --needed git python python-gobject jq lua shellcheck diffutils qt6-declarative openssh github-cli gzip
-      - name: Check the tag name
+      - name: Check the tag name, and that this run is the tag's own
+        # The provenance names the ref the run was started from, and
+        # tools/verify-draft.sh requires refs/tags/<tag>. Started from a branch,
+        # the draft could never be signed, so refuse before building anything:
+        #   gh workflow run release-draft --ref vX.Y.Z -f tag=vX.Y.Z
         env:
           TAG: ${{ inputs.tag }}
-        run: '[[ $TAG =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]'
+          RUN_REF: ${{ github.ref }}
+        shell: bash
+        run: |
+          [[ $TAG =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo "::error::tag must be vX.Y.Z, got '$TAG'"; exit 1; }
+          [[ $RUN_REF == "refs/tags/$TAG" ]] || { echo "::error::this run is from $RUN_REF; start it from the tag: gh workflow run release-draft --ref $TAG -f tag=$TAG"; exit 1; }
       - uses: actions/checkout@v4
         with:
           ref: refs/tags/${{ inputs.tag }}
           fetch-depth: 0
       - name: Trust the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: The checkout is the commit this run was started at
+        shell: bash
+        run: '[[ $(git rev-parse HEAD) == "$GITHUB_SHA" ]] || { echo "::error::checked out $(git rev-parse HEAD), run is for $GITHUB_SHA"; exit 1; }'
       - name: Tests
         run: tests/run.sh
       - name: Build

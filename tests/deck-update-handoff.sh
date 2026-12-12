@@ -167,7 +167,7 @@ if [[ -z $FEED_IN ]]; then
 else
   FEED=$FEED_IN; FEED_BAD=""
   [[ $FEED == github ]] && FEED="" # empty: the updater asks GitHub
-  echo "deck update handoff: 0.0.1 → $WANT from $FEED, trusted keys from this checkout's share/release-signers"
+  echo "deck update handoff: 0.0.1 → $WANT from ${FEED_IN/#github/GitHub (published release)}, trusted keys from this checkout's share/release-signers"
 fi
 
 sbx bash "$BASE/install.sh" --yes --no-bar --bind-deck "SUPER + F12" >"$T/out-install" 2>&1 || { cat "$T/out-install"; exit 1; }

@@ -173,9 +173,23 @@ one. The handoff test above covers the same path in isolation, and
 `tools/stage-release.sh` runs it against the real signed draft. In the live shell,
 it is the first manual check when 0.2.1 exists.
 
-Seen once, not since: one run of the handoff test (2026-12-11) failed at
-*Install starts the update*, before the test printed the deck's reply. The next 4
-runs passed. The reply is now printed, so if it recurs, the cause will show.
+**Unexplained, seen once.** One run of the handoff test (2026-12-11) failed at
+*Install starts the update*, before the test printed the deck's reply. Its cause is
+**not known**.
+- **Afterwards:** 29 consecutive instrumented runs passed. 24 of them ran in a row,
+  12 warm and 12 cold, with every IPC call traced. Before and after each run, the
+  real shell, install, config and runtime folder were checked, and none changed.
+- **What the code rules out:** the reply can only differ from "installing" before
+  the deck's install function runs. The causes would be a harness IPC failure, no
+  deck built, or a lost check result. Once the function runs, it always answers
+  "installing".
+- **What the traces showed:**
+  - Quickshell config reloads happened only during installs. A reload forced
+    between Check and Install did not reproduce the failure.
+  - The only IPC errors were `state` polls during the harness's own restarts,
+    which are retried.
+
+The diagnostics are on the `test/handoff-diagnostics` branch.
 
 ### Manual acceptance for 0.2.0
 

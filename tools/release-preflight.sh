@@ -46,3 +46,5 @@ if [[ -n $prev ]] && grep -Eiq '\b(close[sd]?|fix(e[sd])?|resolve[sd]?):? #[0-9]
 fi
 echo "READY. The maintainer tags it:"
 echo "  git tag -a $tag -m \"SANDEVISTAN $tag\" $main && git push origin refs/tags/$tag"
+echo "then the draft is built from the tag itself:"
+echo "  gh workflow run release-draft --ref $tag -f tag=$tag"

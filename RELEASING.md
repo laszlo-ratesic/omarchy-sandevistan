@@ -75,8 +75,15 @@ reported as skipped, not passed.
   It also warns about issue-closing words. When it says READY, it prints the tag
   command.
 - **YOU:** tag that commit and push the tag (the command preflight printed).
-- Then run the draft workflow (*Actions → release-draft → Run workflow*, tag
-  `vX.Y.Z`), or `gh workflow run release-draft -f tag=vX.Y.Z`. It:
+- Then run the draft workflow **from the tag**:
+  ```bash
+  gh workflow run release-draft --ref vX.Y.Z -f tag=vX.Y.Z
+  ```
+  In the browser: *Actions → release-draft → Run workflow*, choose the tag
+  `vX.Y.Z` under *Use workflow from*, and enter it again as the input. Started from
+  a branch, the provenance would name the branch and the draft couldn't be signed.
+  The workflow now refuses that before building anything; v0.2.0's first draft
+  was built that way and had to be deleted and rebuilt. The workflow:
   1. tests the tag;
   2. builds `sandevistan-X.Y.Z.tar.gz` with `tools/build-release.sh`;
   3. records a build-provenance attestation;
@@ -195,3 +202,13 @@ Also check:
 
 The 0.1.x releases have no signed assets: they are tags with notes, installed from
 the tag with `install.sh`. 0.1.1 already followed steps 1–4 and 8–10.
+
+## Hardening, not yet done
+
+- **Pin GitHub Actions by commit SHA.** `actions/checkout@v4` and
+  `actions/attest-build-provenance@v2` (ci.yml, release.yml) follow movable tags.
+  `tools/verify-draft.sh` rebuilds the archive locally and refuses a draft that
+  differs, so a tampered action can't change what gets signed. But it runs with
+  the workflow's token and signs the provenance, so pin each action to a full
+  commit SHA with the version as a comment, and update the pins deliberately.
+  Recorded after v0.2.0.
