@@ -75,8 +75,15 @@ reported as skipped, not passed.
   It also warns about issue-closing words. When it says READY, it prints the tag
   command.
 - **YOU:** tag that commit and push the tag (the command preflight printed).
-- Then run the draft workflow (*Actions → release-draft → Run workflow*, tag
-  `vX.Y.Z`), or `gh workflow run release-draft -f tag=vX.Y.Z`. It:
+- Then run the draft workflow **from the tag**:
+  ```bash
+  gh workflow run release-draft --ref vX.Y.Z -f tag=vX.Y.Z
+  ```
+  In the browser: *Actions → release-draft → Run workflow*, choose the tag
+  `vX.Y.Z` under *Use workflow from*, and enter it again as the input. Started from
+  a branch, the provenance would name the branch and the draft couldn't be signed.
+  The workflow now refuses that before building anything; v0.2.0's first draft
+  was built that way and had to be deleted and rebuilt. The workflow:
   1. tests the tag;
   2. builds `sandevistan-X.Y.Z.tar.gz` with `tools/build-release.sh`;
   3. records a build-provenance attestation;
