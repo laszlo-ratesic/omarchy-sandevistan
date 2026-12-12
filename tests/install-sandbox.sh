@@ -37,6 +37,12 @@ cat >"$STUB/omarchy-shell" <<'EOF'
 #!/bin/bash
 echo "omarchy-shell $*" >>"$STUB_LOG"
 [[ $* == *putBarWidget* || $* == *enablePlugin* ]] && echo ok
+# Like the shell: placing a bar widget records it in shell.json's layout.
+if [[ $* == *putBarWidget* ]]; then
+  f=$HOME/.config/omarchy/shell.json; id=$(printf '%s\n' "$@" | sed -n '/putBarWidget/{n;p}')
+  [[ -f $f ]] || echo '{}' >"$f"
+  jq --arg id "$id" '.bar.layout.right = ((.bar.layout.right // []) - [$id] + [$id])' "$f" >"$f.t" && mv "$f.t" "$f"
+fi
 exit 0
 EOF
 cat >"$STUB/systemctl" <<'EOF'
@@ -281,6 +287,69 @@ check "upgrade keeps the config byte for byte" "cmp -s '$T/rc-config' '$H/.confi
 check "upgrade adds CONTROL DECK" "[[ -f '$H/.config/omarchy/plugins/sandevistan.core/DeckHost.qml' ]] && jq -e '.entryPoints.overlay == \"DeckHost.qml\"' '$H/.config/omarchy/plugins/sandevistan.core/manifest.json' >/dev/null"
 check "upgrade restarts the shell once, and says so first" "[[ \$(grep -c 'omarchy-restart-shell' '$T/log') -eq 1 ]] && grep -q 'restarts once to load the new plugin files' '$T/out-j2'"
 check "upgraded settings still read" "[[ \$(run_in '$H' '$H/.local/bin/sdvctl' config get stealth.name) == GHOST ]]"
+
+# --- 7b. upgrading a real v0.1.0 install keeps every choice -----------------
+# Installs the released v0.1.0 (from its tag), customises it the way people do,
+# then installs this tree over it with no options, as `sdvctl update` will.
+V010=$T/src-v010
+if git -C "$SRC" rev-parse -q --verify 'v0.1.0^{commit}' >/dev/null 2>&1; then
+  mkdir -p "$V010" && git -C "$SRC" archive v0.1.0 | tar -x -C "$V010"
+  up() { # up <name> <v0.1.0 options...>: install v0.1.0, customise, upgrade
+    local name=$1; shift
+    fresh_home "up-$name"
+    run_in "$H" bash "$V010/install.sh" --yes "$@" >"$T/out-up-$name-1" 2>&1 || { cat "$T/out-up-$name-1"; return 1; }
+    printf '[general]\n# my own note\nspeed = 1.4\nreduced_motion = true\nauto = false\n\n[stealth]\nrefresh = 90\nname = "GHOST"\ntagline = "quiet hours"\n' >"$H/.config/sandevistan/config.toml"
+    cp "$H/.config/sandevistan/config.toml" "$T/up-$name-config"
+    local td; td=$(jq -r '.themes.sandevistan // empty' "$H/.local/share/sandevistan/install.json")
+    [[ -n $td ]] && echo "# mine" >>"$H/.config/omarchy/themes/$td/colors.toml"
+    echo "keep me" >"$H/.config/sandevistan/notes.txt"
+    : >"$T/log"
+    run_in "$H" bash "$SRC/install.sh" --yes >"$T/out-up-$name-2" 2>&1
+  }
+  binds() { sed -n '/^-- >>> sandevistan >>>$/,/^-- <<< sandevistan <<<$/p' "$H/.config/hypr/bindings.lua"; }
+  bar_has() { jq -e '[.bar.layout[]?[]? | (.id? // .)] | index("sandevistan.core") != null' "$H/.config/omarchy/shell.json" >/dev/null; }
+
+  up defaults
+  check "v0.1.0 → this: upgrade exits 0" "[[ $? -eq 0 ]] || { cat '$T/out-up-defaults-2'; false; }"
+  check "v0.1.0 → this: config, comments, names, taglines kept byte for byte" "cmp -s '$T/up-defaults-config' '$H/.config/sandevistan/config.toml'"
+  check "v0.1.0 → this: user's own file in the config dir kept" "[[ \$(cat '$H/.config/sandevistan/notes.txt') == 'keep me' ]]"
+  check "v0.1.0 → this: changed bundled theme file kept" "grep -q '# mine' \"$H/.config/omarchy/themes/\$(jq -r .themes.sandevistan '$H/.local/share/sandevistan/install.json')/colors.toml\""
+  check "v0.1.0 → this: all three default shortcuts, once each" "[[ \$(binds | grep -c '^o\.bind(') -eq 3 ]] && [[ \$(grep -c '^-- >>> sandevistan >>>$' '$H/.config/hypr/bindings.lua') -eq 1 ]]"
+  check "v0.1.0 → this: bar indicator still there" "bar_has"
+  check "v0.1.0 → this: launcher entry still there" "[[ -f '$H/.local/share/applications/sandevistan-control-deck.desktop' ]]"
+  check "v0.1.0 → this: version recorded" "[[ \$(jq -r .version '$H/.local/share/sandevistan/install.json') == \$(cat '$SRC/VERSION') ]]"
+  check "v0.1.0 → this: settings read back" "[[ \$(run_in '$H' '$H/.local/bin/sdvctl' config get stealth.tagline) == 'quiet hours' ]]"
+
+  up nobind --no-bindings
+  check "--no-bindings kept: no shortcuts added on upgrade" "[[ $? -eq 0 ]] && ! grep -q 'sandevistan' '$H/.config/hypr/bindings.lua' && grep -q 'no shortcuts' '$T/out-up-nobind-2'"
+
+  up custom --bind-toggle "SUPER + F9" --bind-deck "SUPER + F10"
+  check "custom shortcut keys kept on upgrade" "[[ $? -eq 0 ]] && binds | grep -q '\"SUPER + F9\", \"Sandevistan / Stealth\"' && binds | grep -q '\"SUPER + F10\", \"Sandevistan Control Deck\"' && ! binds | grep -q 'CTRL + ALT + S\"'"
+
+  fresh_home up-handremoved
+  run_in "$H" bash "$V010/install.sh" --yes >/dev/null 2>&1
+  sed -i '/Sandevistan auto switching/d' "$H/.config/hypr/bindings.lua"
+  run_in "$H" bash "$SRC/install.sh" --yes >"$T/out-up-hr" 2>&1
+  check "a shortcut removed by hand stays removed" "[[ $? -eq 0 ]] && ! binds | grep -q 'auto switching' && [[ \$(binds | grep -c '^o\.bind(') -eq 2 ]]"
+
+  up nobar --no-bar
+  check "--no-bar kept: indicator not put back" "[[ $? -eq 0 ]] && ! bar_has && ! grep -q putBarWidget '$T/log' && grep -q 'no bar indicator' '$T/out-up-nobar-2'"
+
+  up nolaunch --no-launcher
+  check "--no-launcher kept: no launcher or menu entry" "[[ $? -eq 0 ]] && [[ ! -e '$H/.local/share/applications/sandevistan-control-deck.desktop' ]] && grep -q 'no launcher entry' '$T/out-up-nolaunch-2'"
+
+  up nothemes --no-themes
+  check "--no-themes kept: no themes installed" "[[ $? -eq 0 ]] && [[ ! -e '$H/.config/omarchy/themes/sandevistan-sdv' && ! -e '$H/.config/omarchy/themes/sandevistan' ]] && grep -q 'no bundled themes' '$T/out-up-nothemes-2'"
+
+  fresh_home up-override
+  run_in "$H" bash "$V010/install.sh" --yes --no-bar >/dev/null 2>&1
+  run_in "$H" bash "$SRC/install.sh" --yes --bind-deck "SUPER + F11" >"$T/out-up-ov" 2>&1
+  check "an option given on upgrade wins, the rest is kept" "[[ $? -eq 0 ]] && binds | grep -q '\"SUPER + F11\", \"Sandevistan Control Deck\"' && [[ \$(binds | grep -c '^o\.bind(') -eq 3 ]] && ! bar_has"
+  check "options recorded for the next upgrade" "jq -e '.options.bar == false and .options.shortcuts.deck == \"SUPER + F11\"' '$H/.local/share/sandevistan/install.json' >/dev/null"
+else
+  if [[ -n ${CI:-} ]]; then bad "v0.1.0 upgrade checks need the v0.1.0 tag (checkout with fetch-depth: 0)"
+  else echo "  - v0.1.0 upgrade checks skipped: no v0.1.0 tag in this checkout (git fetch --tags)"; fi
+fi
 
 # --- 8. missing dependencies are detected up front -------------------------
 fresh_home e

@@ -13,6 +13,10 @@
 #   --no-launcher         don't add CONTROL DECK to the app launcher and the Omarchy menu
 #   --no-themes           don't install the bundled Sandevistan and Stealth themes
 #
+# Updating over an existing install keeps your earlier choices: shortcuts (and
+# their keys), the bar indicator, the launcher entry and the themes stay as they
+# are now, including anything you turned off. An option given here overrides that.
+#
 # User-level only: nothing here needs root. Idempotent: run it again to update.
 # Every user file it edits is backed up first; `uninstall.sh` reverses it.
 set -euo pipefail
@@ -36,6 +40,7 @@ MARK_BEGIN="-- >>> sandevistan >>>"
 MARK_END="-- <<< sandevistan <<<"
 
 YES=0 DRY=0 BINDINGS=1 BAR=1 THEME=1 LAUNCHER=1
+SET_BINDINGS=0 SET_BAR=0 SET_THEME=0 SET_LAUNCHER=0 SET_TOGGLE=0 SET_AUTO=0 SET_DECK=0
 BIND_TOGGLE="SUPER + CTRL + ALT + S"
 BIND_AUTO="SUPER + SHIFT + CTRL + S"
 BIND_DECK="SUPER + SHIFT + CTRL + D"
@@ -43,14 +48,14 @@ while (($#)); do
   case $1 in
     --yes | -y) YES=1 ;;
     --dry-run) DRY=1 ;;
-    --no-bindings) BINDINGS=0 ;;
-    --bind-toggle) BIND_TOGGLE=${2:?}; shift ;;
-    --bind-auto) BIND_AUTO=${2:?}; shift ;;
-    --bind-deck) BIND_DECK=${2:?}; shift ;;
-    --no-launcher) LAUNCHER=0 ;;
-    --no-bar) BAR=0 ;;
-    --no-themes | --no-theme) THEME=0 ;;
-    -h | --help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --no-bindings) BINDINGS=0; SET_BINDINGS=1 ;;
+    --bind-toggle) BIND_TOGGLE=${2:?}; SET_TOGGLE=1; SET_BINDINGS=1; shift ;;
+    --bind-auto) BIND_AUTO=${2:?}; SET_AUTO=1; SET_BINDINGS=1; shift ;;
+    --bind-deck) BIND_DECK=${2:?}; SET_DECK=1; SET_BINDINGS=1; shift ;;
+    --no-launcher) LAUNCHER=0; SET_LAUNCHER=1 ;;
+    --no-bar) BAR=0; SET_BAR=1 ;;
+    --no-themes | --no-theme) THEME=0; SET_THEME=1 ;;
+    -h | --help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
   shift
@@ -102,6 +107,73 @@ for d in "$PLUGINS"/*/; do
   grep -q 'target: "sandevistan"' "$d/Service.qml" 2>/dev/null && legacy+=("$(jq -r .id "$d/manifest.json")")
 done
 
+# Updating keeps the choices of the install being updated (see --help): what
+# is there now wins over the defaults; an option given on the command line wins
+# over both. Shortcuts and the bar are read from the live files, so one you
+# removed by hand stays removed; the launcher and themes from install.json.
+UPGRADE=0 KEPT=()
+want_toggle=1 want_auto=1 want_deck=1
+if [[ -f $DATA/install.json ]]; then
+  UPGRADE=1
+  prev_version=$(jq -r '.version // "0"' "$DATA/install.json" 2>/dev/null || echo 0)
+  if ((!SET_BINDINGS)) && [[ -f $HYPR/bindings.lua ]]; then
+    # The helper prints one fact per line; nothing it prints is ever run.
+    while read -r fact kind combo; do
+      case $fact in
+        none) BINDINGS=0 ;;
+        combo) case $kind in toggle) BIND_TOGGLE=$combo ;; auto) BIND_AUTO=$combo ;; deck) BIND_DECK=$combo ;; esac ;;
+        off) case $kind in toggle) want_toggle=0 ;; auto) want_auto=0 ;; deck) want_deck=0 ;; esac ;;
+      esac
+    done < <(python3 - "$HYPR/bindings.lua" "$MARK_BEGIN" "$MARK_END" "$prev_version" <<'PY'
+import re, sys
+path, begin, end, prev = sys.argv[1:5]
+lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
+try:
+    block = lines[lines.index(begin) + 1:lines.index(end)]
+except ValueError:
+    block = None
+def older(v, than):
+    try:
+        return tuple(int(x) for x in v.split(".")[:3]) < than
+    except ValueError:
+        return False
+kinds = {"toggle": "Sandevistan / Stealth", "auto": "Sandevistan auto switching", "deck": "Sandevistan Control Deck"}
+if block is None:
+    print("none")  # no block: declined (--no-bindings) or removed by hand
+else:
+    for kind, desc in kinds.items():
+        combo = None
+        for l in block:
+            m = re.match(r'\s*o\.bind\("([A-Za-z0-9_+ ]+)",\s*"' + re.escape(desc) + '"', l)
+            if m:
+                combo = m.group(1)
+        if combo:
+            print("combo", kind, combo)
+        elif kind == "deck" and older(prev, (0, 1, 0)):
+            pass  # releases before 0.1.0 had no CONTROL DECK shortcut: offer it
+        else:
+            print("off", kind)
+PY
+)
+    ((BINDINGS)) || KEPT+=("no shortcuts")
+  fi
+  ((SET_TOGGLE)) && want_toggle=1
+  ((SET_AUTO)) && want_auto=1
+  ((SET_DECK)) && want_deck=1
+  if ((!SET_BAR)) && [[ -f $CONF/omarchy/shell.json ]] &&
+    [[ $(jq -r --arg id "$PLUGIN_ID" 'if (.bar.layout | type) == "object" then ([.bar.layout[] | .[]? | (.id? // .)] | index($id) != null) else "unknown" end' "$CONF/omarchy/shell.json" 2>/dev/null) == false ]]; then
+    BAR=0; KEPT+=("no bar indicator")
+  fi
+  # 0.1.0 recorded the launcher as on even with --no-launcher, so look at the
+  # entry itself: gone (declined, or deleted by hand) means keep it gone.
+  if ((!SET_LAUNCHER)) && [[ ! -e $APPS/sandevistan-control-deck.desktop ]]; then
+    LAUNCHER=0; KEPT+=("no launcher entry")
+  fi
+  if ((!SET_THEME)) && [[ $(jq -r '((.themes.sandevistan // "") + (.themes.stealth // "")) == ""' "$DATA/install.json" 2>/dev/null) == true ]]; then
+    THEME=0; KEPT+=("no bundled themes")
+  fi
+fi
+
 # Keyboard shortcuts: refuse a combination something else already uses.
 check_combo() {
   local combo=$1 desc=$2
@@ -127,9 +199,9 @@ PY
 }
 toggle_state=skip auto_state=skip deck_state=skip
 if ((BINDINGS)); then
-  toggle_state=$(check_combo "$BIND_TOGGLE" "Sandevistan / Stealth")
-  auto_state=$(check_combo "$BIND_AUTO" "Sandevistan auto switching")
-  deck_state=$(check_combo "$BIND_DECK" "Sandevistan Control Deck")
+  if ((want_toggle)); then toggle_state=$(check_combo "$BIND_TOGGLE" "Sandevistan / Stealth"); else toggle_state=off; fi
+  if ((want_auto)); then auto_state=$(check_combo "$BIND_AUTO" "Sandevistan auto switching"); else auto_state=off; fi
+  if ((want_deck)); then deck_state=$(check_combo "$BIND_DECK" "Sandevistan Control Deck"); else deck_state=off; fi
 fi
 
 # The shell keeps a running plugin's file list and its keep-loaded service
@@ -187,12 +259,13 @@ note "shell plugin   $PLUGINS/$PLUGIN_ID (transition overlay, bar indicator, CON
 ((shell_restart)) && note "               the Omarchy shell restarts once to load the new plugin files (about a second)"
 note "daemon         $UNITS/sandevistan.service (user unit: AC power, resume, monitor hotplug)"
 note "Hyprland       $HYPR/sandevistan-mode.lua, loaded by a marked block in hyprland.lua"
+shortcut_line() { [[ $2 == off ]] && echo "$3 → off (kept as you have it)" || echo "$1 → $3 ($2)"; }
 if ((BINDINGS)); then
-  note "shortcuts      $BIND_TOGGLE → switch ($toggle_state)"
-  note "               $BIND_AUTO → auto on/off ($auto_state)"
-  note "               $BIND_DECK → CONTROL DECK ($deck_state)"
+  note "shortcuts      $(shortcut_line "$BIND_TOGGLE" "$toggle_state" switch)"
+  note "               $(shortcut_line "$BIND_AUTO" "$auto_state" "auto on/off")"
+  note "               $(shortcut_line "$BIND_DECK" "$deck_state" "CONTROL DECK")"
 else
-  note "shortcuts      none (--no-bindings)"
+  note "shortcuts      none"
 fi
 if ((LAUNCHER)); then
   note "CONTROL DECK   app launcher entry in $APPS; Omarchy menu → Setup → Sandevistan ($menu_state)"
@@ -206,6 +279,7 @@ else
   note "themes         none (--no-themes)"
 fi
 note "config         ${CONF}/sandevistan/config.toml (kept if it exists)"
+((UPGRADE && ${#KEPT[@]})) && note "your choices   kept: $(IFS=,; echo "${KEPT[*]}" | sed 's/,/, /g')"
 ((${#legacy[@]})) && note "replaces       older copy of this plugin: ${legacy[*]}"
 note "backups        $BACKUP"
 ((${#optional[@]})) && warn "optional, not installed: ${optional[*]} (those features are skipped)"
@@ -312,9 +386,9 @@ if ((BINDINGS)); then
   [[ $toggle_state == free ]] && body+=$'\n'"o.bind(\"$BIND_TOGGLE\", \"Sandevistan / Stealth\", \"$BIN/sdvctl toggle\")"
   [[ $auto_state == free ]] && body+=$'\n'"o.bind(\"$BIND_AUTO\", \"Sandevistan auto switching\", \"$BIN/sdvctl auto toggle\")"
   [[ $deck_state == free ]] && body+=$'\n'"o.bind(\"$BIND_DECK\", \"Sandevistan Control Deck\", \"$BIN/sdvctl panel toggle\")"
-  [[ $toggle_state == free ]] || warn "switch shortcut not added: $BIND_TOGGLE is $toggle_state (choose another with --bind-toggle)"
-  [[ $auto_state == free ]] || warn "auto shortcut not added: $BIND_AUTO is $auto_state (choose another with --bind-auto)"
-  [[ $deck_state == free ]] || warn "CONTROL DECK shortcut not added: $BIND_DECK is $deck_state (choose another with --bind-deck)"
+  [[ $toggle_state == free || $toggle_state == off ]] || warn "switch shortcut not added: $BIND_TOGGLE is $toggle_state (choose another with --bind-toggle)"
+  [[ $auto_state == free || $auto_state == off ]] || warn "auto shortcut not added: $BIND_AUTO is $auto_state (choose another with --bind-auto)"
+  [[ $deck_state == free || $deck_state == off ]] || warn "CONTROL DECK shortcut not added: $BIND_DECK is $deck_state (choose another with --bind-deck)"
   put_block "$HYPR/bindings.lua" "$body"
 fi
 
@@ -429,8 +503,15 @@ jq -n --arg v "$VERSION" --arg id "$PLUGIN_ID" --arg before "$before" \
   --arg st "${theme_dir[sandevistan]}" --arg sl "${theme_dir[stealth]}" \
   --arg backup "$BACKUP" --arg at "$(date -Is)" \
   --argjson launcher "$deck_launcher" --argjson menu "$deck_menu" \
+  --arg bt "$([[ $toggle_state == free ]] && echo "$BIND_TOGGLE")" \
+  --arg ba "$([[ $auto_state == free ]] && echo "$BIND_AUTO")" \
+  --arg bd "$([[ $deck_state == free ]] && echo "$BIND_DECK")" \
+  --argjson bar "$BAR" --argjson themes_on "$THEME" --argjson launcher_on "$LAUNCHER" \
   '{version: $v, plugin: $id, theme_before: $before, themes: {sandevistan: $st, stealth: $sl},
-    deck: {launcher: $launcher, menu: $menu}, last_backup: $backup, installed_at: $at}' \
+    deck: {launcher: $launcher, menu: $menu}, last_backup: $backup, installed_at: $at,
+    options: {shortcuts: {toggle: ($bt | select(. != "") // null), auto: ($ba | select(. != "") // null),
+                          deck: ($bd | select(. != "") // null)},
+              bar: ($bar == 1), launcher: ($launcher_on == 1), themes: ($themes_on == 1)}}' \
   >"$DATA/install.json.new"
 if [[ -f $DATA/install.json ]]; then
   # Keep theme dirs recorded by earlier installs when this run skipped themes.

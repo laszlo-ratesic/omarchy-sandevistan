@@ -10,5 +10,9 @@ jobs:
       - name: Dependencies
         run: pacman -Syu --noconfirm --needed git python python-gobject jq lua shellcheck diffutils qt6-declarative
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the installer test upgrades from the real v0.1.0 tag
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Tests
         run: tests/run.sh
