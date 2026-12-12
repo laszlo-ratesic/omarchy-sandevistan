@@ -27,6 +27,9 @@ breaking it has already caused, or nearly caused, a real problem.
   check the runner's own status.
 - **Don't chain later steps on a filtered pipeline.** `tests && git commit` is only
   meaningful if `tests` is the test runner itself.
+- **Gate commits and pushes on the tests that cover the change**, with `if` or `&&`,
+  never `;`. A change to a runtime test is not verified until that test has run and
+  passed.
 - **Tests must not leak environment changes.** A test that changes `os.environ`,
   the working directory or a module's globals restores them (`mock.patch.dict`,
   `tearDownModule`). A test that needs system tools sets its own `PATH` rather than
