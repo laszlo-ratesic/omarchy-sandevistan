@@ -63,7 +63,12 @@ cat >"$T/nested.lua" <<'EOF'
 hl.config({ misc = { disable_hyprland_logo = true, disable_splash_rendering = true } })
 EOF
 # Wayland sockets in the runtime dir (the .lock files beside them aren't sockets).
-wl_sockets() { local f; for f in "$XDG_RUNTIME_DIR"/wayland-[0-9]*; do [[ -S $f ]] && echo "${f##*/}"; done | sort; }
+wl_sockets() {
+  local f
+  for f in "$XDG_RUNTIME_DIR"/wayland-[0-9]*; do
+    if [[ -S $f ]]; then echo "${f##*/}"; fi
+  done | sort
+}
 before_sock=$(wl_sockets)
 before_sig=$(ls "$XDG_RUNTIME_DIR/hypr" 2>/dev/null | sort || true)
 Hyprland -c "$T/nested.lua" >"$T/hyprland.log" 2>&1 &
