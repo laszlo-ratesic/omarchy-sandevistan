@@ -28,7 +28,8 @@ configuration or behaviour; the release notes say how to migrate.
     restart.
 
   The install runs outside the shell, so it survives the restart, and the deck
-  reopens on SYSTEM.
+  reopens on SYSTEM. A rollback you chose is shown as *rolled back*, not as a
+  failure.
 - `sdvctl version [--json]` reports the program, CLI, plugin and install record
   versions, and says when they disagree or an update was interrupted.
 - Release tooling and process ([RELEASING.md](RELEASING.md)):
@@ -38,7 +39,11 @@ configuration or behaviour; the release notes say how to migrate.
     before signing;
   - `tools/sign-release.sh`, for the maintainer only;
   - `tools/stage-release.sh`, which installs a signed draft in a sandbox, and the
-    published release with `--live`.
+    published release with `--live`, from the command line and through a real
+    CONTROL DECK in a nested compositor (`tests/deck-update-handoff.sh`);
+  - `tools/check-install.sh`, which checks that what you tested is the exact
+    candidate, and `tools/release-preflight.sh`, which checks before the tag that
+    `main` is that candidate, green, versioned and noted.
 
 ### Changed
 - `sdvctl` reads its version from `VERSION`, so every piece reports the same one.
