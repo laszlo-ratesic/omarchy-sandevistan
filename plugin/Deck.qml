@@ -28,6 +28,7 @@ PanelWindow {
   Component.onCompleted: {
     if (host && host.section > 0) go(host.section)
     refreshAll()
+    readUpdateStatus()
     enterFallback.start()
   }
   // The entrance waits for the fresh config (about 60 ms), so a reduced-motion
@@ -237,8 +238,78 @@ PanelWindow {
   function refreshAll() {
     readStatus(); readConfig(); readCaps()
     if (visited[1]) readThemes()
-    if (visited[3]) readDoctor()
+    if (visited[3]) { readDoctor(); readVersion() }
   }
+
+  // ------------------------------------------------------------- updates
+  // A thin layer over `sdvctl update`: the deck asks, shows and hands off.
+  // Checking, downloading, verifying, installing and rolling back are all
+  // sdvctl's; nothing here decides what is safe. Nothing is checked unless
+  // the button is pressed. An install runs outside the shell (it may restart
+  // it), and reports through update.json, which is watched, not polled.
+  readonly property string updatePath: (Quickshell.env("XDG_STATE_HOME") || (home + "/.local/state")) + "/sandevistan/update.json"
+  readonly property string updateLogPath: (Quickshell.env("XDG_STATE_HOME") || (home + "/.local/state")) + "/sandevistan/update.log"
+  property var versionInfo: (host && host.deckCache.version) || null
+  property var updateCheck: (host && host.deckCache.update) || null
+  property var updateRun: null
+  property bool updateChecking: false
+  property bool updateStarting: false
+  property string updateError: ""
+  DeckProcess { id: versionProc }
+  DeckProcess { id: updateCheckProc }
+  DeckProcess { id: updateRunProc }
+  DeckProcess { id: updateStatusProc }
+  function readVersion() {
+    versionProc.start([sdvctl, "version", "--json"], function(code, out) {
+      var v = code === 0 ? parse(out) : null
+      if (v && v.components) { deckRoot.versionInfo = v; deckRoot.remember("version", v) }
+    })
+  }
+  function checkUpdate() {
+    updateChecking = true
+    updateError = ""
+    updateCheckProc.start([sdvctl, "update", "--check", "--json"], function(code, out, err) {
+      deckRoot.updateChecking = false
+      var v = parse(out)
+      if (v && v.error) deckRoot.updateError = String(v.error.message || "the check failed")
+      else if (code === 0 && v && v.installed !== undefined) { deckRoot.updateCheck = v; deckRoot.remember("update", v) }
+      else deckRoot.updateError = lastLine(err || out) || "the check failed"
+    })
+  }
+  function installUpdate(version) {
+    updateStarting = true
+    updateRunProc.start([sdvctl, "update", "--yes", "--version", String(version), "--background", "--json"], function(code, out, err) {
+      deckRoot.updateStarting = false
+      if (code !== 0) deckRoot.toast("bad", lastLine(err || out) || "The update didn't start.")
+    })
+  }
+  function readUpdateStatus() {
+    updateStatusProc.start([sdvctl, "update", "--status", "--json"], function(code, out) {
+      var v = code === 0 ? parse(out) : null
+      deckRoot.updateRun = (v && v.state && v.state !== "none") ? v : null
+      if (v && v.state === "done") readVersion()
+    })
+  }
+  function openUpdateLog() {
+    Quickshell.execDetached(["omarchy-launch-editor", deckRoot.updateLogPath])
+    close()
+  }
+  // Only this project's release pages open from here.
+  function openRelease(url) {
+    var u = String(url || "")
+    if (/^https:\/\/github\.com\/laszlo-ratesic\/omarchy-sandevistan\/releases(\/tag\/v[0-9]+\.[0-9]+\.[0-9]+)?$/.test(u)) {
+      Qt.openUrlExternally(u)
+      close()
+    }
+  }
+  FileView {
+    path: deckRoot.updatePath
+    watchChanges: true
+    printErrors: false
+    onFileChanged: { reload(); updateDebounce.restart() }
+  }
+  Timer { id: updateDebounce; interval: 120; onTriggered: deckRoot.readUpdateStatus() }
+
 
   // Live: telemetry while the deck is open (faster on OVERVIEW, where it is
   // shown), and the config and state files watched for changes made from the
@@ -382,8 +453,8 @@ PanelWindow {
       var v = visited.slice(); v[i] = true; visited = v
       if (i === 1 && themeList.length === 0) readThemes()
       else if (i === 1) readThemes()
-      if (i === 3) readDoctor()
-    } else if (i === 3) readDoctor()
+      if (i === 3) { readDoctor(); readVersion() }
+    } else if (i === 3) { readDoctor(); readVersion() }
     tab = i
   }
 
@@ -454,7 +525,7 @@ PanelWindow {
       // Serial along the spine.
       DeckText {
         pal: pp
-        text: "SDV-CD // " + (deckRoot.caps ? deckRoot.caps.version : "0.1.1") + " // " + (pp.hot ? "神経加速" : "光学迷彩")
+        text: "SDV-CD // " + (deckRoot.caps ? deckRoot.caps.version : "0.2.0") + " // " + (pp.hot ? "神経加速" : "光学迷彩")
         rotation: -90
         transformOrigin: Item.TopLeft
         x: 16; y: panel.height - 30

@@ -132,55 +132,92 @@ sdvctl doctor               # what your machine supports
 
 ## Updating
 
-`sdvctl version` shows what you have. New versions are listed on the
-[releases page](https://github.com/laszlo-ratesic/omarchy-sandevistan/releases).
-You never need to uninstall first: installing a newer release over your current one
-is the supported way to update.
-
-**Still have the folder you installed from?**
-
 ```bash
-cd omarchy-sandevistan        # wherever you cloned it
-git fetch --tags
-git checkout v0.1.1           # git may mention a "detached HEAD": that's expected
-./install.sh
+sdvctl version                # what you have, and whether every piece agrees
+sdvctl update --check         # is there a newer stable release? (asks GitHub, once)
+sdvctl update                 # shows the notes and the plan, asks, then installs
 ```
 
-**Deleted it?** Get just that release:
+Or open CONTROL DECK → **SYSTEM** → **00 SOFTWARE** → *Check for updates*.
 
-```bash
-git clone --branch v0.1.1 --depth 1 https://github.com/laszlo-ratesic/omarchy-sandevistan.git
-cd omarchy-sandevistan
-./install.sh
+<p align="center">
+  <img src="docs/images/deck-update-confirm.png" alt="CONTROL DECK's SOFTWARE section in STEALTH: version 0.2.0 installed, 0.2.1 available, the release notes, and a confirm box listing the five steps an install takes." width="46%">
+  <img src="docs/images/deck-update-done.png" alt="The same section after the update: UPDATED TO 0.2.1, signed by the release key, every piece reports 0.2.1, config and shortcuts kept." width="46%">
+</p>
+
+**What an update does:**
+1. It downloads the release archive from GitHub. Only the program: no films or extras.
+2. It checks that the archive is signed with SANDEVISTAN's release key and matches its
+   checksum. If not, it stops and nothing changes.
+3. It saves your current version so it can be put back.
+4. It runs that release's installer, which keeps your config, theme changes,
+   shortcuts and choices.
+5. It checks that every piece reports the new version. If anything fails, your
+   previous version is put back automatically.
+
+The shell restarts once, for about a second. If you started the update from CONTROL
+DECK, the deck comes back with the result.
+
+**Nothing happens on its own:**
+- updates are never checked for or installed automatically;
+- nothing runs in the background;
+- nothing about you or your machine is sent anywhere;
+- only stable releases are offered, and never an older version.
+
+```
+sdvctl update --dry-run      download and verify, show the installer's plan, install nothing
+sdvctl update --rollback     go back to the version before the last update
+sdvctl update --status       what the last update did (also: sdvctl version)
 ```
 
-The installer shows its plan and asks before it changes anything. Then check:
-`sdvctl version` says `sandevistan 0.1.1`, and Super + Shift + Ctrl + D opens CONTROL DECK.
+### From 0.1.x: once, by hand
 
-**What an update keeps:**
+Versions before 0.2.0 don't have `sdvctl update`. Install 0.2.0 over your current
+version once, the same way you installed it. You don't need to uninstall.
+
+```bash
+cd omarchy-sandevistan && git fetch --tags && git checkout v0.2.0 && ./install.sh
+```
+
+Deleted the folder? Get just that release instead:
+
+```bash
+git clone --branch v0.2.0 --depth 1 https://github.com/laszlo-ratesic/omarchy-sandevistan.git
+cd omarchy-sandevistan && ./install.sh
+```
+
+From then on, `sdvctl update` does it for you. Always install a release tag such as
+`v0.2.0`, never `main`.
+
+### What an update keeps
+
 - your config, comments included: names, taglines, themes, refresh, power, motion,
-  sound and accessibility settings, and automatic switching;
+  sound, accessibility and automatic switching;
 - any change you made to a bundled theme;
 - your shortcuts, including keys you chose and ones you turned off or removed;
 - whether you have the bar indicator, the launcher entry and the bundled themes.
 
-The Omarchy shell restarts once (about a second; your windows and session are
-untouched), and the plan says so first.
+### If something goes wrong
 
-**If something goes wrong:**
-- If the installer stops before its plan is confirmed, nothing has changed.
-- Every file it edits is backed up first, in
-  `~/.local/share/sandevistan/backups/<date-time>/`.
-- `sdvctl doctor` says what isn't working, and `sdvctl recover` re-applies the current
-  mode cleanly.
-- To go back to 0.1.0, run the same steps with `v0.1.0`. Your config is kept. The 0.1.0
-  installer doesn't remember earlier choices, so give it the same options you first
-  used (for example `./install.sh --no-bar`).
+- **A check or download fails** (offline, GitHub down, a bad file): nothing changes.
+  Try again later.
+- **The install fails:** your previous version is put back automatically, and
+  CONTROL DECK and `sdvctl update --status` say so. The log is in
+  `~/.local/state/sandevistan/update.log`.
+- **To go back later:** `sdvctl update --rollback` returns to the version before the
+  last update. Your config and shortcuts stay as they are.
+- **An update was interrupted** (power loss, logout): `sdvctl version` says so. Run
+  `sdvctl update` again, or `sdvctl update --rollback`.
+- **`sdvctl` itself won't run:** reinstall a release by hand with the steps in
+  [From 0.1.x](#from-01x-once-by-hand), using the version you want. Every file the
+  installer edits is backed up in `~/.local/share/sandevistan/backups/`.
 - Still stuck? [Open an issue](https://github.com/laszlo-ratesic/omarchy-sandevistan/issues)
   with the output of `sdvctl report`.
 
-Always install a release tag such as `v0.1.1`, not `main`: `main` can contain work
-that hasn't been released yet.
+**Trust:** a release installs only if it is signed with the key whose fingerprint is
+`SHA256:KUBdheBbeR88PElRaURJvmYsgyXTQaNzb1l2g3FlGVQ`. What that protects against,
+what it doesn't, and what happens if the key ever changes:
+[docs/UPDATING.md](docs/UPDATING.md).
 
 ## CONTROL DECK
 
@@ -206,7 +243,7 @@ SANDEVISTAN; quiet and low-contrast in STEALTH.
 | **01 OVERVIEW** | the running mode, engage either mode, AUTO / MANUAL with what each will do, resume auto when a mode is held, live telemetry (refresh, profile, CPU, battery, dGPU, daemon) and the last switch |
 | **02 MODES** | per mode: name, tagline, desktop theme (thumbnails and palettes of every installed theme, or *leave unchanged*), refresh rate from the rates your panel actually offers, power profile from those available, dGPU policy, brightness, look and wallpaper motion; restore the signature defaults; which display is managed |
 | **03 EFFECTS** | safe previews of both transitions, transition on/off, speed, reduced motion, sound and volume, HUD options |
-| **04 SYSTEM** | every `sdvctl doctor` check with plain-language help, hardware, the dGPU setup procedure (explained, never run from the panel), the log, and a **sanitized report** for bug reports (usernames, hostnames, home paths, machine ids, network addresses and your config values removed) |
+| **04 SYSTEM** | **software**: installed and latest version, *Check for updates*, release notes, a confirm step, install progress, the verified result or rollback ([Updating](#updating)); every `sdvctl doctor` check with plain-language help, hardware, the dGPU setup procedure (explained, never run from the panel), the log, and a **sanitized report** for bug reports (usernames, hostnames, home paths, machine ids, network addresses and your config values removed) |
 
 **How it saves:** every change is written to `config.toml` as you make it, through
 `sdvctl config set`. Comments and keys you added stay. A change to the running mode takes effect at its next switch,
@@ -271,7 +308,9 @@ sdvctl config show [--json]|edit|check|get KEY|set KEY VALUE|reset [SECTION]
 sdvctl panel [open [SECTION]|close|toggle|status]      CONTROL DECK
 sdvctl doctor [--json] | capabilities --json | themes --json
 sdvctl report [--copy]                sanitized diagnostics for a bug report
-sdvctl recover [MODE] | version
+sdvctl recover [MODE]
+sdvctl version [--json]               the installed version, and whether every piece agrees
+sdvctl update [--check|--dry-run|--rollback|--status] [--yes] [--json]   see Updating
 sdvctl setup-gpu | remove-gpu         optional, see Security
 ```
 
@@ -390,7 +429,11 @@ deleted.
 ## Security
 
 - **Everything runs as your user.** That covers the installer, `sdvctl`, the daemon (a
-  user service) and the shell plugin. There's no network access at run time.
+  user service) and the shell plugin.
+- **Network access only when you ask.** `sdvctl update` (or *Check for updates* in
+  CONTROL DECK) contacts GitHub's release API and download hosts over HTTPS. Nothing
+  else uses the network, and nothing is sent about you or your machine. Updates are
+  signed: see [docs/UPDATING.md](docs/UPDATING.md).
 - **The only privileged step is optional:** `sdvctl setup-gpu`, on hybrid-graphics
   laptops, so STEALTH can power the discrete GPU off.
   - **What it does:** prints the script, asks, and then runs exactly those bytes

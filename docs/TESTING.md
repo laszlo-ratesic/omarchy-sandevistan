@@ -152,6 +152,55 @@ on: the installed files must match it (AGENTS.md, Releases and trust).
 9. `sdvctl version` says 0.1.1, and `sdvctl doctor` lists "CONTROL DECK in the shell"
    as OK.
 
+## Updates (0.2.0)
+
+What each kind of evidence proves, kept apart on purpose:
+
+| evidence | proves | doesn't prove |
+|---|---|---|
+| `tests/test_update.py` (59 unit tests, fixtures) | each check refuses what it should: versions, drafts and prereleases, metadata, redirects, sizes, signatures (real `ssh-keygen`, throwaway keys), the signers-file format, replay of an older release, archive traversal, links, devices, limits, status and rollback-point tampering, locking, interruption, rollback | anything about GitHub or a real session |
+| `tests/install-sandbox.sh` 7c (21 checks) | the real updater and the real installer, end to end, in a throwaway HOME with stubbed session tools, from a local feed signed by a throwaway key: install, kept config and choices, rollback, corrupt and foreign-signed archives, traversal, failing installer with automatic rollback, concurrency, interruption, offline | GitHub, the production key, a live shell |
+| staging, negative (2026-12-11) | a well-formed release signed by another key, fed through the staging path with the production `release-signers`: refused ("signature doesn't match a trusted release key"), install untouched | |
+| real network (2026-12-11) | `sdvctl update --check` against GitHub's API reports 0.1.0 with no installable archive; a v0.1.0 asset downloads through GitHub's real redirect host | the download of a signed archive |
+| `tools/stage-release.sh vX.Y.Z` | the real signed draft (production key) installs with the real updater | not yet run: needs a tagged, signed draft |
+| `tools/stage-release.sh vX.Y.Z --live` | the published release over HTTPS, as users get it | not yet run: after publishing |
+| `tests/deck-update-handoff.sh` (22 checks, nested Hyprland, throwaway key) | the **real** deck installed in a sandbox. It checks, then Install; the update runs as a transient unit pinned to the version shown; the installer restarts the shell (a stub that restarts only the harness's shell, by pid); the deck comes back by itself on SYSTEM showing the verified result, with every version agreeing; then a rollback from the terminal, shown as *rolled back*; and a release whose installer fails, put back automatically and shown in the deck. Before it runs, it checks that the restart, `systemd-run` and `hyprctl` resolve to stubs and that the runtime dir is private | the real Omarchy shell and the real `systemd-run`: the stubs stand in for both |
+| `tools/deck-screenshots.sh` | the eight SOFTWARE states render (fixtures, nested Hyprland) | |
+
+Not yet verified: an update started from CONTROL DECK in the **live** Omarchy shell,
+with the real `systemd-run`. That needs a newer signed release than the installed
+one. The handoff test above covers the same path in isolation, and
+`tools/stage-release.sh` runs it against the real signed draft. In the live shell,
+it is the first manual check when 0.2.1 exists.
+
+Seen once, not since: one run of the handoff test (2026-12-11) failed at
+*Install starts the update*, before the test printed the deck's reply. The next 4
+runs passed. The reply is now printed, so if it recurs, the cause will show.
+
+### Manual acceptance for 0.2.0
+
+On the reference laptop, from a clone at the release candidate. Record the commit
+it ran on (AGENTS.md, Releases and trust).
+
+1. `git rev-parse HEAD && ./install.sh` over 0.1.1, the way people will get 0.2.0.
+   Then `tools/check-install.sh HEAD` says "0 differ".
+2. `sdvctl version` says 0.2.0, and that every piece agrees.
+3. `sdvctl update --check` says you're up to date: 0.1.1 is older, and has nothing
+   signed. Nothing else touches the network.
+4. CONTROL DECK → SYSTEM → 00 SOFTWARE shows installed 0.2.0 and *Not checked*.
+   *Check for updates* gives *Up to date*, and the TRUST line shows
+   `SHA256:KUBdheBbeR88PEl…`. Do it with Tab and Space too.
+5. With Wi-Fi off, *Check for updates* gives *Check failed: … nothing was changed*,
+   said once. Turn Wi-Fi back on.
+6. `sdvctl update --rollback` says there is nothing to roll back, because this
+   version was installed by hand.
+7. CONTROL DECK still opens with the shortcut and stays open. A click outside and
+   Esc close it. Do this in both modes.
+
+The deck's Install, its shell restart and rollback are covered by
+`tests/deck-update-handoff.sh`, run against the real signed draft by
+`tools/stage-release.sh`. Live, they first happen with 0.2.1.
+
 ## Automated (`tests/run.sh`, CI)
 
 | suite | count | covers |

@@ -110,6 +110,41 @@ check "real Omarchy commands unreachable" "! run_in '$T' bash -c 'command -v oma
 check "session tools are stubs" "[[ \$(run_in '$T' bash -c 'command -v hyprctl omarchy-theme-set systemctl busctl') == \"\$(printf '%s\\n' '$STUB/hyprctl' '$STUB/omarchy-theme-set' '$STUB/systemctl' '$STUB/busctl')\" ]]"
 check "privilege tools unreachable" "! run_in '$T' bash -c 'command -v sudo || command -v pkexec' >/dev/null"
 
+# --- staging: a real signed release, installed by the real updater ----------
+# tools/stage-release.sh runs only this part (--stage-only). SDV_STAGE is a
+# folder holding a signed draft's real assets (a local feed), or "github" for
+# the published release over HTTPS. The starting install is this checkout
+# labelled 0.0.1, so its updater and its release-signers (the production
+# key) are the ones that must accept the release.
+stage_check() {
+  local want=${SDV_STAGE_VERSION:?} base=$T/src-stage-base
+  fresh_home stage
+  mkdir -p "$base"
+  cp -R "$SRC"/{bin,lib,plugin,share,system,systemd,hypr,themes,install.sh,uninstall.sh,VERSION,README.md} "$base/"
+  echo 0.0.1 >"$base/VERSION"
+  jq '.version = "0.0.1"' "$SRC/plugin/manifest.json" >"$base/plugin/manifest.json"
+  run_in "$H" bash "$base/install.sh" --yes --bind-deck "SUPER + F12" >"$T/out-stage-0" 2>&1
+  printf '[general]\n# staged\nspeed = 1.4\n' >"$H/.config/sandevistan/config.toml"
+  cp "$H/.config/sandevistan/config.toml" "$T/stage-config"
+  local feed=()
+  [[ $SDV_STAGE == github ]] || feed=(SDV_UPDATE_FEED="$SDV_STAGE")
+  st() { run_in "$H" env "${feed[@]}" "$H/.local/bin/sdvctl" "$@"; }
+  echo "  - staging $want from ${SDV_STAGE/#$T/(temp)}; trusted keys: $(st update --check --json | jq -r '.keys | join(", ")')"
+  check "staged: $want is offered" "[[ \$(st update --check --json | jq -r '.latest + \" \" + (.available|tostring)') == '$want true' ]]"
+  st update --yes >"$T/out-stage-1" 2>&1
+  check "staged: the real signed release installs" "[[ \$? -eq 0 ]] || { cat '$T/out-stage-1'; false; }"
+  check "staged: verified by the production release key" "grep -q 'verified: signed by the release key' '$T/out-stage-1'"
+  check "staged: every piece reports $want" "[[ \$(st version --json | jq -r '.components | [.program,.cli,.plugin,.record,(.consistent|tostring)] | join(\" \")') == '$want $want $want $want true' ]]"
+  check "staged: config byte for byte, custom shortcut kept" "cmp -s '$T/stage-config' '$H/.config/sandevistan/config.toml' && grep -q 'SUPER + F12' '$H/.config/hypr/bindings.lua'"
+  check "staged: rollback returns to the starting install" "st update --rollback --yes >/dev/null 2>&1 && [[ \$(cat '$H/.local/share/sandevistan/VERSION') == 0.0.1 ]]"
+}
+if [[ ${1:-} == --stage-only ]]; then
+  [[ -n ${SDV_STAGE:-} ]] || { echo "--stage-only needs SDV_STAGE (see tools/stage-release.sh)" >&2; exit 2; }
+  stage_check
+  echo "$pass passed, $fail failed"
+  ((fail == 0)); exit
+fi
+
 # --- 1. dry run changes nothing --------------------------------------------
 fresh_home dry
 run_in "$H" bash "$SRC/install.sh" --dry-run >"$T/out" 2>&1
@@ -391,6 +426,129 @@ if git -C "$SRC" rev-parse -q --verify 'v0.1.0^{commit}' >/dev/null 2>&1; then
   ( cd "$T" && git clone -q --branch "$NEXT" --depth 1 "file://$M" fresh-clone 2>/dev/null && cd fresh-clone && run_in "$H" ./install.sh --yes ) >"$T/out-readme-2" 2>&1
   check "README, clone deleted: git clone --branch --depth 1; ./install.sh" "[[ \$? -eq 0 ]] || { cat '$T/out-readme-2'; false; }"
   readme_kept "README, clone deleted" no-clone
+fi
+
+# --- 7c. sdvctl update end to end: real installer, real updater, local feed --
+# A throwaway release key; releases built the way tools/build-release.sh does
+# and served from a local folder instead of GitHub (SDV_UPDATE_FEED). Proves
+# the updater's whole path in isolation; it is not a test against GitHub.
+if command -v ssh-keygen >/dev/null; then
+  K=$T/relkey; ssh-keygen -q -t ed25519 -N '' -C test -f "$K" </dev/null
+  CAND=$T/src-cand; mkdir -p "$CAND"
+  cp -R "$SRC"/{bin,lib,plugin,share,system,systemd,hypr,themes,install.sh,uninstall.sh,VERSION,README.md} "$CAND/"
+  printf 'sandevistan-release namespaces="sandevistan-release" %s\n' "$(cut -d' ' -f1-2 "$K.pub")" >"$CAND/share/release-signers"
+  CUR=$(cat "$SRC/VERSION")
+  FEED=""
+  mkrel() { # mkrel VERSION [hook]: build, sign and list a release in $FEED
+    local v=$1 hook=${2:-} d
+    # Fresh directories for every release: nothing is ever cleared (AGENTS.md).
+    d=$(mktemp -d "$T/rel-$v.XXXXXX"); FEED=$(mktemp -d "$T/feed-$v.XXXXXX")
+    cp -R "$CAND" "$d/sandevistan-$v"
+    echo "$v" >"$d/sandevistan-$v/VERSION"
+    jq --arg v "$v" '.version = $v' "$CAND/plugin/manifest.json" >"$d/sandevistan-$v/plugin/manifest.json"
+    [[ -n $hook ]] && "$hook" "$d/sandevistan-$v"
+    tar -C "$d" -czf "$FEED/sandevistan-$v.tar.gz" "sandevistan-$v"
+    (cd "$FEED" && sha256sum "sandevistan-$v.tar.gz" >"sandevistan-$v.SHA256SUMS")
+    ssh-keygen -Y sign -q -f "$K" -n sandevistan-release "$FEED/sandevistan-$v.SHA256SUMS" </dev/null
+    local base=https://github.com/laszlo-ratesic/omarchy-sandevistan/releases
+    jq -n --arg v "$v" --arg base "$base" --argjson a "$(stat -c %s "$FEED/sandevistan-$v.tar.gz")" \
+      --argjson s "$(stat -c %s "$FEED/sandevistan-$v.SHA256SUMS")" --argjson g "$(stat -c %s "$FEED/sandevistan-$v.SHA256SUMS.sig")" \
+      '[{tag_name: "v\($v)", draft: false, prerelease: false, body: "Fixes things.\n\u001b[31mred\u001b[0m", html_url: "\($base)/tag/v\($v)",
+         published_at: "2026-12-12T00:00:00Z", assets: [
+          {name: "sandevistan-\($v).tar.gz", size: $a, browser_download_url: "\($base)/download/v\($v)/sandevistan-\($v).tar.gz"},
+          {name: "sandevistan-\($v).SHA256SUMS", size: $s, browser_download_url: "\($base)/download/v\($v)/sandevistan-\($v).SHA256SUMS"},
+          {name: "sandevistan-\($v).SHA256SUMS.sig", size: $g, browser_download_url: "\($base)/download/v\($v)/sandevistan-\($v).SHA256SUMS.sig"}]},
+        {tag_name: "v9.0.0", draft: true, prerelease: false, assets: []},
+        {tag_name: "v8.0.0", draft: false, prerelease: true, assets: []}]' >"$FEED/releases.json"
+  }
+  sdv() { run_in "$H" env SDV_UPDATE_FEED="$FEED" "$H/.local/bin/sdvctl" "$@"; }
+  ver() { cat "$H/.local/share/sandevistan/VERSION"; }
+
+  fresh_home upd
+  run_in "$H" bash "$CAND/install.sh" --yes --no-bar --bind-deck "SUPER + F12" >"$T/out-upd-0" 2>&1
+  printf '[general]\n# mine\nspeed = 1.4\n\n[stealth]\nname = "GHOST"\n' >"$H/.config/sandevistan/config.toml"
+  cp "$H/.config/sandevistan/config.toml" "$T/upd-config"
+
+  mkrel 0.9.1
+  # shellcheck disable=SC2034 # read inside check's eval
+  out=$(sdv update --check)
+  check "update --check: newer stable found, drafts and prereleases ignored" "[[ \$? -eq 0 ]] && grep -q '$CUR → 0.9.1' <<<\"\$out\""
+  sdv update --dry-run >"$T/out-upd-dry" 2>&1
+  check "update --dry-run: verifies, shows the installer's plan, installs nothing" "grep -q 'verified: signed' '$T/out-upd-dry' && grep -q 'dry run: verified, nothing installed' '$T/out-upd-dry' && [[ \$(ver) == '$CUR' ]]"
+  check "release notes shown as text: escape codes dropped" "! grep -q \$'\\x1b\\[31m' '$T/out-upd-dry'"
+  sdv update </dev/null >"$T/out-upd-noyes" 2>&1
+  check "update without a terminal and without --yes: not installed" "[[ \$? -ne 0 ]] && [[ \$(ver) == '$CUR' ]]"
+  sdv update --yes >"$T/out-upd-1" 2>&1
+  check "update --yes: installs 0.9.1" "[[ \$? -eq 0 ]] && [[ \$(ver) == 0.9.1 ]] || { cat '$T/out-upd-1'; false; }"
+  check "after update: every piece reports 0.9.1" "[[ \$(sdv version --json | jq -r '.components.consistent') == true ]] && [[ \$(sdv version --json | jq -r .components.plugin) == 0.9.1 ]]"
+  check "after update: config byte for byte" "cmp -s '$T/upd-config' '$H/.config/sandevistan/config.toml'"
+  check "after update: choices kept (custom deck key, no bar)" "grep -q 'SUPER + F12' '$H/.config/hypr/bindings.lua' && ! jq -e '[.bar.layout[]?[]? | (.id? // .)] | index(\"sandevistan.core\")' '$H/.config/omarchy/shell.json' >/dev/null"
+  check "after update: status says done" "[[ \$(sdv update --status --json | jq -r .state) == done ]]"
+  # shellcheck disable=SC2034 # read inside check's eval
+  out=$(sdv update --check)
+  check "after update: up to date" "grep -q 'up to date: 0.9.1' <<<\"\$out\""
+
+  sdv update --rollback --yes >"$T/out-upd-rb" 2>&1
+  check "update --rollback: back on the earlier version, config untouched" "[[ \$? -eq 0 ]] && [[ \$(ver) == '$CUR' ]] && cmp -s '$T/upd-config' '$H/.config/sandevistan/config.toml' && [[ \$(jq -r .version '$H/.config/omarchy/plugins/sandevistan.core/manifest.json') == '$CUR' ]]"
+  check "update --rollback is recorded as a chosen rollback (reverted, to = $CUR), not a failure" "[[ \$(sdv update --status --json | jq -r '.state + \" \" + .to') == 'reverted $CUR' ]]"
+
+  corrupt() { :; }
+  mkrel 0.9.2
+  printf 'x' >>"$FEED/sandevistan-0.9.2.tar.gz"
+  jq '.[0].assets[0].size += 1' "$FEED/releases.json" >"$FEED/r" && mv "$FEED/r" "$FEED/releases.json"
+  sdv update --yes >"$T/out-upd-bad" 2>&1
+  check "corrupt download: refused, nothing changed" "[[ \$? -ne 0 ]] && grep -q 'signed checksum' '$T/out-upd-bad' && [[ \$(ver) == '$CUR' ]] && [[ \$(sdv update --status --json | jq -r .state) == failed ]]"
+
+  mkrel 0.9.3
+  ssh-keygen -q -t ed25519 -N '' -f "$T/evilkey" </dev/null
+  rm "$FEED/sandevistan-0.9.3.SHA256SUMS.sig"; ssh-keygen -Y sign -q -f "$T/evilkey" -n sandevistan-release "$FEED/sandevistan-0.9.3.SHA256SUMS" </dev/null
+  sdv update --yes >"$T/out-upd-evil" 2>&1
+  check "signed by an unknown key: refused, nothing changed" "[[ \$? -ne 0 ]] && grep -q 'trusted release key' '$T/out-upd-evil' && [[ \$(ver) == '$CUR' ]]"
+
+  evil_tar() { mkdir -p "$T/pwn-src"; echo pwned >"$T/pwn-src/pwned"; }
+  mkrel 0.9.4
+  ( cd "$T" && python3 - "$FEED/sandevistan-0.9.4.tar.gz" <<'PY'
+import io, sys, tarfile
+p = sys.argv[1]
+with tarfile.open(p) as t:
+    members = [(m, t.extractfile(m).read() if m.isfile() else None) for m in t.getmembers()]
+with tarfile.open(p, "w:gz") as t:
+    for m, d in members:
+        t.addfile(m, io.BytesIO(d) if d is not None else None)
+    ti = tarfile.TarInfo("sandevistan-0.9.4/../../../pwned"); data = b"pwned"; ti.size = len(data)
+    t.addfile(ti, io.BytesIO(data))
+PY
+  )
+  (cd "$FEED" && sha256sum sandevistan-0.9.4.tar.gz >sandevistan-0.9.4.SHA256SUMS); rm "$FEED/sandevistan-0.9.4.SHA256SUMS.sig"
+  ssh-keygen -Y sign -q -f "$K" -n sandevistan-release "$FEED/sandevistan-0.9.4.SHA256SUMS" </dev/null
+  jq --argjson a "$(stat -c %s "$FEED/sandevistan-0.9.4.tar.gz")" '.[0].assets[0].size = $a' "$FEED/releases.json" >"$FEED/r" && mv "$FEED/r" "$FEED/releases.json"
+  sdv update --yes >"$T/out-upd-pwn" 2>&1
+  check "signed archive with a path-traversal entry: refused, nothing written" "[[ \$? -ne 0 ]] && grep -q 'unsafe entry' '$T/out-upd-pwn' && ! find '$T' -maxdepth 3 -name pwned -newer '$FEED/releases.json' | grep -q . && [[ \$(ver) == '$CUR' ]]"
+
+  failing_installer() { printf '\nexit 7\n' >>"$1/install.sh"; }
+  mkrel 0.9.5 failing_installer
+  sdv update --yes >"$T/out-upd-fail" 2>&1
+  check "installer fails after changing files: earlier version put back" "[[ \$? -ne 0 ]] && grep -q 'exit code 7' '$T/out-upd-fail' && [[ \$(ver) == '$CUR' ]] && [[ \$(jq -r .version '$H/.config/omarchy/plugins/sandevistan.core/manifest.json') == '$CUR' ]] && [[ \$(sdv update --status --json | jq -r .state) == rolled-back ]]"
+  check "after a failed update: config byte for byte, sdvctl works" "cmp -s '$T/upd-config' '$H/.config/sandevistan/config.toml' && [[ \$(sdv config get stealth.name) == GHOST ]]"
+
+  mkrel 0.9.6
+  ( exec 9>"$T/run/sandevistan-update.lock"; flock 9; sleep 3 ) &
+  sleep 0.5
+  sdv update --yes >"$T/out-upd-busy" 2>&1
+  check "a second update at the same time is refused" "[[ \$? -ne 0 ]] && grep -q 'already running' '$T/out-upd-busy' && [[ \$(ver) == '$CUR' ]]"
+  wait
+
+  echo '{"state": "installing", "pid": 999999999, "from": "0.1.0", "to": "0.9.6"}' >"$H/.local/state/sandevistan/update.json"
+  check "an interrupted update is reported with what to do" "sdv update --status | grep -q 'interrupted' && sdv version | grep -q 'sdvctl update --rollback'"
+  sdv update --yes >"$T/out-upd-retry" 2>&1
+  check "after an interruption, updating again works" "[[ \$? -eq 0 ]] && [[ \$(ver) == 0.9.6 ]]"
+
+  FEED=$(mktemp -d "$T/feed-empty.XXXXXX")
+  sdv update --check >"$T/out-upd-off" 2>&1
+  check "no release list (offline, GitHub down): clean refusal, install untouched" "[[ \$? -ne 0 ]] && [[ \$(ver) == 0.9.6 ]] && [[ \$(sdv version) == 'sandevistan 0.9.6' ]]"
+else
+  if [[ -n ${CI:-} ]]; then bad "sdvctl update checks need ssh-keygen (openssh)"
+  else echo "  - sdvctl update checks skipped: ssh-keygen not installed"; fi
 fi
 
 # --- 8. missing dependencies are detected up front -------------------------

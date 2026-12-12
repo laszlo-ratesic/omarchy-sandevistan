@@ -8,7 +8,7 @@ jobs:
     container: archlinux:latest
     steps:
       - name: Dependencies
-        run: pacman -Syu --noconfirm --needed git python python-gobject jq lua shellcheck diffutils qt6-declarative
+        run: pacman -Syu --noconfirm --needed git python python-gobject jq lua shellcheck diffutils qt6-declarative openssh
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # the installer test upgrades from the real v0.1.0 tag

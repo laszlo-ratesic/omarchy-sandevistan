@@ -1,0 +1,8 @@
+# What the release archive leaves out (tools/build-release.sh uses git archive):
+# development and CI files, and the README's demo animation.
+/.github export-ignore
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/tests export-ignore
+/tools export-ignore
+/docs/*.webp export-ignore

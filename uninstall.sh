@@ -153,7 +153,7 @@ say "removing the program"
 for l in "$BIN/sdvctl" "$BIN/sdvd"; do
   [[ -L $l && $(readlink "$l") == "$DATA"/* ]] && remove "$l"
 done
-remove "$DATA/lib" "$DATA/plugin" "$DATA/system" "$DATA/sdvctl" "$DATA/sdvd" "$DATA/README.md" "$DATA/VERSION" "$DATA/install.json"
+remove "$DATA/lib" "$DATA/plugin" "$DATA/system" "$DATA/sdvctl" "$DATA/sdvd" "$DATA/README.md" "$DATA/VERSION" "$DATA/install.json" "$DATA/release-signers" "$DATA/rollback"
 
 if ((PURGE)); then
   say "purging config and state"

@@ -1,0 +1,49 @@
+# Builds a release's archive from its tag and attaches it to a DRAFT release,
+# with a GitHub build-provenance attestation. It never publishes: the
+# maintainer checks and signs the draft (tools/sign-release.sh) and publishes
+# it by hand. Started by hand only.
+name: release-draft
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build (vX.Y.Z)"
+        required: true
+permissions:
+  contents: write       # create the draft and upload to it
+  id-token: write       # sign the attestation (Sigstore)
+  attestations: write
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Dependencies
+        run: pacman -Syu --noconfirm --needed git python python-gobject jq lua shellcheck diffutils qt6-declarative openssh github-cli gzip
+      - name: Check the tag name
+        env:
+          TAG: ${{ inputs.tag }}
+        run: '[[ $TAG =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]'
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 0
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Tests
+        run: tests/run.sh
+      - name: Build
+        env:
+          TAG: ${{ inputs.tag }}
+        run: tools/build-release.sh "$TAG" dist
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*.tar.gz
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          v=${TAG#v}
+          gh release create "$TAG" --draft --verify-tag --title "SANDEVISTAN $TAG" \
+            --notes-file "docs/releases/$TAG.md" "dist/sandevistan-$v.tar.gz" "dist/sandevistan-$v.SHA256SUMS"

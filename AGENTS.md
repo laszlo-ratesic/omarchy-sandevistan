@@ -63,8 +63,12 @@ valid; it just wasn't tied to what shipped.
 - **Tests covering a change pass before it is committed or pushed** (above).
 - **Release preparation never trusts a pipeline's exit status** (above): each
   verification step checks its own tool's status.
+- **Issues are referenced, never closed by keyword.** Write `Refs #N`. `Fixes #N`,
+  `Closes #N` and `Resolves #N` in a commit, pull request or merge message close the
+  issue when it reaches `main`, before the reporter has confirmed anything. That's
+  how #1 was closed at the 0.1.1 merge.
 
 - **Nothing is published, tagged, merged or posted without the maintainer's
-  explicit approval** (see docs/TESTING.md, and RELEASING.md from 0.2.0).
+  explicit approval** (see [RELEASING.md](RELEASING.md) and docs/TESTING.md).
 - **Never read, copy or handle a private signing key or its passphrase.** Signing
   is done by the maintainer, interactively, on their own machine.

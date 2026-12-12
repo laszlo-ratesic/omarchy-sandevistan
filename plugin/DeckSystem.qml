@@ -1,10 +1,11 @@
 import QtQuick
 
-// 04 // SYSTEM: `sdvctl doctor`, in words. A warning only switches one
+// 04 // SYSTEM: updates (DeckUpdate), then `sdvctl doctor`, in words. A warning only switches one
 // feature off; the rest keeps working, and it says so. Privileged setup is
 // explained, never run from here.
 Flickable {
   id: sy
+  objectName: "deckSystem"
   property var deck: null
   property var pal: null
   contentWidth: width
@@ -68,6 +69,8 @@ Flickable {
       pal: sy.pal; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 10; color: sy.pal.dim
       text: "The report lists versions, these checks, hardware capabilities, which settings differ from the defaults (not their values), the last switch and the log tail, with usernames, hostnames, home paths, machine ids and network addresses removed. Read it before you post it."
     }
+
+    DeckUpdate { width: col.width; deck: sy.d; pal: sy.pal }
 
     // ---------------------------------------------------- checks
     Repeater {
