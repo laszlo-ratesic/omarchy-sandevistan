@@ -1,0 +1,6 @@
+# SANDEVISTAN release signing key(s): sdvctl update installs a release only if
+# its checksum file is signed by a key listed here (ssh-keygen -Y verify,
+# namespace "sandevistan-release"). Format: one line per key,
+#   sandevistan-release namespaces="sandevistan-release" ssh-ed25519 AAAA...
+# This file comes with each installed version; a new release can change it
+# only by being signed with a key the installed version already trusts.

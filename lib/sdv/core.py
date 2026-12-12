@@ -26,7 +26,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 MODES = ("sandevistan", "stealth")
-VERSION = "0.1.1"
+def _version() -> str:
+    # One source: the VERSION file next to lib/ (in the repo and in the install).
+    try:
+        return (Path(__file__).resolve().parents[2] / "VERSION").read_text().strip() or "0.0.0"
+    except OSError:
+        return "0.0.0"
+
+
+VERSION = _version()
 PLUGIN_ID = "sandevistan.core"
 
 # Tests point this at a fake tree holding sys/, proc/ and dev/.
@@ -380,6 +388,11 @@ class Lock:
         self.fd = None
 
     def __enter__(self):
+        if os.environ.get("SDV_SWITCH_LOCK_HELD") == "1":
+            # sdvctl update holds the lock for the installer it runs, so the
+            # installer's own sdvctl calls must not wait for it.
+            self.fd = None
+            return self
         LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
         self.fd = open(LOCK_FILE, "w")
         deadline = time.monotonic() + self.wait
@@ -394,6 +407,8 @@ class Lock:
                 time.sleep(0.1)
 
     def __exit__(self, *exc):
+        if self.fd is None:
+            return
         fcntl.flock(self.fd, fcntl.LOCK_UN)
         self.fd.close()
 

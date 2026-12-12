@@ -329,9 +329,10 @@ cp -R "$SRC/lib" "$SRC/system" "$SRC/plugin" "$stage/"
 cp "$SRC/bin/sdvctl" "$SRC/bin/sdvd" "$SRC/uninstall.sh" "$SRC/README.md" "$SRC/VERSION" "$stage/"
 cp "$SRC/lib/sdv/themes.py" "$stage/uninstall-themes.py" # uninstall.sh --purge needs it after lib/ is gone
 cp "$SRC/lib/sdv/menu.py" "$stage/uninstall-menu.py"     # and uninstall.sh needs this one for the menu entry
+cp "$SRC/share/release-signers" "$stage/release-signers" # the keys sdvctl update trusts (lib/sdv/update.py)
 find "$stage" -name __pycache__ -prune -exec rm -rf {} +
 chmod +x "$stage/sdvctl" "$stage/sdvd" "$stage/uninstall.sh"
-for item in lib system plugin sdvctl sdvd uninstall.sh uninstall-themes.py uninstall-menu.py README.md VERSION; do
+for item in lib system plugin sdvctl sdvd uninstall.sh uninstall-themes.py uninstall-menu.py release-signers README.md VERSION; do
   rm -rf "${DATA:?}/$item"
   mv "$stage/$item" "$DATA/$item"
 done

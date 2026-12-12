@@ -507,8 +507,192 @@ def cmd_remove_gpu(a) -> int:
 
 
 def cmd_version(a) -> int:
+    from . import update
+    comp = update.components()
+    if getattr(a, "json", False):
+        print(json.dumps({"version": core.VERSION, "components": comp, "update": update.read_status() or None}, indent=2))
+        return 0
     print(f"sandevistan {core.VERSION}")
+    if not comp["consistent"] and any(comp[k] for k in ("program", "plugin", "record")):
+        print("  installed pieces disagree: " + ", ".join(f"{k} {comp[k] or '-'}" for k in ("program", "cli", "plugin", "record")))
+        print("  run install.sh again from the release you want, or: sdvctl update")
+    st = update.read_status()
+    if st.get("state") in ("interrupted", "failed", "rolled-back"):
+        print(f"  last update: {st['state']}: {st.get('message', '')}")
     return 0
+
+
+def _yes(question: str) -> bool:
+    if not sys.stdin.isatty():
+        return False
+    try:
+        return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+    except EOFError:
+        return False
+
+
+def _notify(summary: str, body: str, urgent: bool = False) -> None:
+    if shutil.which("notify-send"):
+        subprocess.run(["notify-send", "-a", "SANDEVISTAN", "-u", "critical" if urgent else "normal", summary, body],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5, check=False)
+
+
+def cmd_update(a) -> int:
+    """Check for, verify and install a published release; or roll back."""
+    from . import update as up
+    say = (lambda *_: None) if a.json else (lambda m: print(f"  {m}"))
+    if a.status:
+        st = up.read_status()
+        if a.json:
+            print(json.dumps(st or {"state": "none"}, indent=2))
+        else:
+            print(f"{st.get('state', 'no update has run')}: {st.get('message', '')}".rstrip(": "))
+        return 0
+    if a.background:
+        # From CONTROL DECK: the update may restart the shell the deck lives
+        # in, so it runs as its own short-lived user unit and reports through
+        # the status file and a notification. The click was the consent; the
+        # version pins what was shown.
+        if not (a.yes and a.version):
+            print("--background needs --yes and --version (what the person agreed to)", file=sys.stderr)
+            return 2
+        if up.parse_version(a.version) is None:
+            print("--version: expected MAJOR.MINOR.PATCH", file=sys.stderr)
+            return 2
+        me = str(Path.home() / ".local/bin/sdvctl")
+        args = [me, "update", "--yes", "--version", a.version, "--notify", "--reopen"]
+        unit = f"sandevistan-update-{int(time.time())}"
+        if shutil.which("systemd-run") and subprocess.run(
+                ["systemd-run", "--user", "--collect", "--quiet", f"--unit={unit}", "--", *args],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10).returncode == 0:
+            print(json.dumps({"started": True, "unit": unit}) if a.json else f"started ({unit})")
+            return 0
+        subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+        print(json.dumps({"started": True}) if a.json else "started")
+        return 0
+    try:
+        with up.Lock():
+            if a.rollback:
+                return _update_rollback(a, up)
+            return _update_run(a, up, say)
+    except up.UpdateError as e:
+        if a.json:
+            print(json.dumps({"error": {"code": e.code, "message": e.message}}))
+        else:
+            print(f"update: {e.message}", file=sys.stderr)
+        if a.notify:
+            _notify("SANDEVISTAN update failed", e.message, urgent=True)
+        return 1
+
+
+def _update_run(a, up, say) -> int:
+    prev = up.read_status()
+    if prev.get("state") == "interrupted" and not a.json and not a.check:
+        print(f"  note: {prev['message']}")
+    info = up.check()
+    if a.check:
+        info.pop("_release", None)
+        if a.json:
+            print(json.dumps(info, indent=2))
+        elif info["available"]:
+            print(f"{BOLD}update available{R}: {info['installed']} → {info['latest']}   {info['url']}")
+            print("install it with: sdvctl update")
+        else:
+            print(f"up to date: {info['installed']}" + (f" (latest stable {info['latest']})" if info.get("latest") else ""))
+        return 0
+    if not info["available"]:
+        msg = f"up to date: {info['installed']}" + (f" (latest stable {info['latest']})" if info.get("latest") else "")
+        if info.get("latest") and not info.get("complete"):
+            msg += f"; {info['latest']} has no installable archive yet"
+        print(json.dumps(info | {"_release": None}) if a.json else msg)
+        return 0
+    rel, cur, to = info["_release"], info["installed"], info["latest"]
+    if a.version and a.version != to:
+        raise up.UpdateError("changed", f"you agreed to {a.version}, but the latest stable is now {to}; check again")
+    if not info["signer"]:
+        raise up.UpdateError("no-signer", "this install has no release key to verify updates with; "
+                             "update once by hand (README, Updating), after which sdvctl update works")
+    print(f"{BOLD}SANDEVISTAN {cur} → {to}{R}   {info['url']}")
+    if info.get("notes") and not a.json:
+        print()
+        for line in info["notes"].splitlines()[:60]:
+            print(f"    {line}")
+        print()
+    deck_up = core.deck_available()
+    base = {"from": cur, "to": to, "url": info["url"]}
+    phase_text = {"downloading": f"downloading {to} from GitHub", "verifying": "checking the signature and checksum"}
+    phase = (lambda p: None) if a.dry_run else (lambda p: up.write_status(state=p, **base, message=phase_text[p]))
+    phase("downloading")
+    try:
+        work, src, sha = up.prepare(rel, say, phase)
+    except up.UpdateError as e:
+        if not a.dry_run:
+            up.write_status(state="failed", **{"from": cur}, to=to, url=info["url"], code=e.code,
+                            message=f"{e.message}. Nothing was changed; {cur} is still installed.", finished=time.time())
+        raise
+    try:
+        plan = up.installer_plan(src)
+        if not a.json:
+            print("  the installer will do this (from its --dry-run):")
+            for line in plan.splitlines():
+                if line.strip() and "dry run" not in line:
+                    print(f"    {line}")
+        if a.dry_run:
+            print("dry run: verified, nothing installed")
+            return 0
+        if not a.yes and not _yes(f"Install {to}?"):
+            up.write_status(state="cancelled", **{"from": cur}, to=to, message="not installed: you said no",
+                            finished=time.time())
+            print("not installed")
+            return 1
+        st = up.run_install(src, cur, to, say, deck_was_up=deck_up,
+                            extra={"url": info["url"], "verified": {"signature": up.SIGNER, "sha256": sha}})
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    subprocess.run([str(Path.home() / ".local/bin/sdvctl"), "sync", "-q"], stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, timeout=30, check=False)
+    ok = st["state"] == "done"
+    if a.json:
+        print(json.dumps(st, indent=2))
+    else:
+        print(("✓ " if ok else "✕ ") + st["message"])
+        if not ok:
+            print(f"  log: {up.LOG}")
+    if a.notify:
+        _notify("SANDEVISTAN " + ("updated" if ok else "update failed"), st["message"], urgent=not ok)
+    if a.reopen and deck_up:
+        # Started from CONTROL DECK: the shell restart closed it; bring it back
+        # on SYSTEM, where the result is shown.
+        for _ in range(20):
+            if core.deck_available():
+                core.shell_call("sandevistan-deck", "show", "system", timeout=2.0)
+                break
+            time.sleep(0.5)
+    return 0 if ok else 1
+
+
+def _update_rollback(a, up) -> int:
+    snap = up.latest_snapshot()
+    if not snap:
+        print("nothing to roll back to: no update has been installed with sdvctl update", file=sys.stderr)
+        return 1
+    meta = json.loads((snap / "snapshot.json").read_text())
+    cur, to = up.installed_version(), meta.get("version")
+    print(f"roll back {cur} → {to} (saved {time.strftime('%Y-%m-%d %H:%M', time.localtime(meta.get('taken', 0)))})")
+    print("  your config, themes and shortcuts stay as they are now")
+    if not a.yes and not _yes(f"Go back to {to}?"):
+        print("not rolled back")
+        return 1
+    up.write_status(state="rolling-back", **{"from": cur}, to=to, message=f"going back to {to}")
+    up.restore_snapshot(snap, user_files=False)
+    if up.PLUGIN_DIR.exists():
+        subprocess.run(["omarchy-restart-shell"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20, check=False)
+    ok = up.installed_version() == to
+    up.write_status(state="rolled-back" if ok else "failed", **{"from": cur}, to=to,
+                    message=f"back on {to}" if ok else f"rollback to {to} didn't complete", finished=time.time())
+    print(("✓ back on " if ok else "✕ rollback didn't complete: ") + str(to))
+    return 0 if ok else 1
 
 
 def main(argv=None) -> int:
@@ -599,8 +783,23 @@ def main(argv=None) -> int:
     p.set_defaults(fn=cmd_setup_gpu)
     p = sub.add_parser("remove-gpu", help="undo setup-gpu")
     p.set_defaults(fn=cmd_remove_gpu)
-    p = sub.add_parser("version", help="print the version")
+    p = sub.add_parser("version", help="the installed version, and whether its pieces agree")
+    p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_version)
+
+    p = sub.add_parser("update", help="check for, verify and install a new release: --check | --dry-run | --rollback")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--check", action="store_true", help="only say whether a newer stable release exists")
+    g.add_argument("--dry-run", action="store_true", help="download and verify, show the plan, install nothing")
+    g.add_argument("--rollback", action="store_true", help="go back to the version before the last update")
+    g.add_argument("--status", action="store_true", help="what the last update did")
+    p.add_argument("--yes", "-y", action="store_true", help="don't ask (you have read the plan)")
+    p.add_argument("--version", metavar="X.Y.Z", help="install only this version (refuse if the latest differs)")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--background", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--notify", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--reopen", action="store_true", help=argparse.SUPPRESS)
+    p.set_defaults(fn=cmd_update)
 
     a = ap.parse_args(argv)
     if not getattr(a, "fn", None):
