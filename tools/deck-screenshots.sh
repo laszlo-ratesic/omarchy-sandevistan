@@ -12,7 +12,7 @@ OUT=${1:?usage: tools/deck-screenshots.sh OUTDIR [STATE...]}; shift
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 STATES=("$@"); ((${#STATES[@]})) || STATES=(notchecked available confirm progress done rolledback checkfailed)
 SHELL_DIR=${OMARCHY_SHELL_DIR:-/usr/share/omarchy/shell}
-for c in Hyprland hyprctl qs grim magick; do command -v $c >/dev/null || { echo "needs $c" >&2; exit 77; }; done
+for c in Hyprland hyprctl qs grim magick; do command -v "$c" >/dev/null || { echo "needs $c" >&2; exit 77; }; done
 
 T=$(mktemp -d); HYPR_PID=""
 cleanup() { [[ -n $HYPR_PID ]] && kill "$HYPR_PID" 2>/dev/null && wait "$HYPR_PID" 2>/dev/null || true; rm -rf "$T"; }
@@ -61,14 +61,20 @@ mkdir -p "$T/qs"; ln -s "$SHELL_DIR/Commons" "$T/qs/Commons"; ln -s "$SHELL_DIR/
 cp -r plugin "$T/qs/plugin"; cp tests/runtime/deck/screens/shell.qml "$T/qs/shell.qml"
 
 echo 'hl.config({ misc = { disable_hyprland_logo = true, disable_splash_rendering = true } })' >"$T/nested.lua"
-before_sock=$(cd "$XDG_RUNTIME_DIR" && ls -d wayland-[0-9]* 2>/dev/null | grep -v lock | sort || true)
+wl_sockets() {
+  local f
+  for f in "$XDG_RUNTIME_DIR"/wayland-[0-9]*; do
+    if [[ -S $f ]]; then echo "${f##*/}"; fi
+  done | sort
+}
+before_sock=$(wl_sockets)
 before_sig=$(ls "$XDG_RUNTIME_DIR/hypr" 2>/dev/null | sort || true)
 Hyprland -c "$T/nested.lua" >"$T/hyprland.log" 2>&1 &
 HYPR_PID=$!
 SOCK="" SIG=""
 for _ in $(seq 50); do
   sleep 0.2
-  SOCK=$(comm -13 <(echo "$before_sock") <(cd "$XDG_RUNTIME_DIR" && ls -d wayland-[0-9]* 2>/dev/null | grep -v lock | sort) | head -1)
+  SOCK=$(comm -13 <(echo "$before_sock") <(wl_sockets) | head -1)
   SIG=$(comm -13 <(echo "$before_sig") <(ls "$XDG_RUNTIME_DIR/hypr" 2>/dev/null | sort) | head -1)
   [[ -n $SOCK && -n $SIG ]] && break
 done
