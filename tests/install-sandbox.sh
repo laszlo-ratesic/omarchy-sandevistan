@@ -274,7 +274,10 @@ check "--no-launcher adds no launcher or menu entry" "[[ ! -e '$H/.local/share/a
 fresh_home j
 RC=$T/src-rc; mkdir -p "$RC"
 cp -R "$SRC"/{bin,lib,plugin,share,system,systemd,hypr,themes,install.sh,uninstall.sh,VERSION,README.md} "$RC/"
-rm -f "$RC"/plugin/Deck*.qml "$RC"/plugin/FocusedScreen.qml "$RC"/plugin/Bridge.js
+# What an RC had no CONTROL DECK files: named, inside this run's temp dir.
+[[ $RC == "$T"/src-rc ]] || exit 99
+for f in "$RC"/plugin/Deck*.qml; do [[ -f $f && $f == "$RC"/plugin/Deck* ]] && rm -f -- "$f"; done
+rm -f -- "$RC/plugin/FocusedScreen.qml" "$RC/plugin/Bridge.js"
 jq '.kinds -= ["overlay"] | del(.entryPoints.overlay)' "$SRC/plugin/manifest.json" >"$RC/plugin/manifest.json"
 run_in "$H" bash "$RC/install.sh" --yes --no-launcher >"$T/out-j1" 2>&1
 check "RC-like install exits 0" "[[ $? -eq 0 ]] || { cat '$T/out-j1'; false; }"
@@ -292,8 +295,13 @@ check "upgraded settings still read" "[[ \$(run_in '$H' '$H/.local/bin/sdvctl' c
 # Installs the released v0.1.0 (from its tag), customises it the way people do,
 # then installs this tree over it with no options, as `sdvctl update` will.
 V010=$T/src-v010
-if git -C "$SRC" rev-parse -q --verify 'v0.1.0^{commit}' >/dev/null 2>&1; then
-  mkdir -p "$V010" && git -C "$SRC" archive v0.1.0 | tar -x -C "$V010"
+# SDV_V010_FROM=<url>: take v0.1.0 from a clone of that repository instead
+# (the published one: https://github.com/laszlo-ratesic/omarchy-sandevistan.git).
+if [[ -n ${SDV_V010_FROM:-} ]] && git clone -q --depth 1 --branch v0.1.0 "$SDV_V010_FROM" "$V010" 2>/dev/null; then
+  echo "  - v0.1.0 from $SDV_V010_FROM at $(git -C "$V010" rev-parse --short HEAD)"
+fi
+if [[ -f $V010/install.sh ]] || git -C "$SRC" rev-parse -q --verify 'v0.1.0^{commit}' >/dev/null 2>&1; then
+  [[ -f $V010/install.sh ]] || { mkdir -p "$V010" && git -C "$SRC" archive v0.1.0 | tar -x -C "$V010"; }
   up() { # up <name> <v0.1.0 options...>: install v0.1.0, customise, upgrade
     local name=$1; shift
     fresh_home "up-$name"
@@ -349,6 +357,40 @@ if git -C "$SRC" rev-parse -q --verify 'v0.1.0^{commit}' >/dev/null 2>&1; then
 else
   if [[ -n ${CI:-} ]]; then bad "v0.1.0 upgrade checks need the v0.1.0 tag (checkout with fetch-depth: 0)"
   else echo "  - v0.1.0 upgrade checks skipped: no v0.1.0 tag in this checkout (git fetch --tags)"; fi
+fi
+
+# --- 7d. the README's update steps, literally, with git ----------------------
+# A throwaway mirror of this repository stands in for GitHub, with this
+# checkout's HEAD commit tagged as the next release (in the mirror only).
+# Note: it tests the committed HEAD, not uncommitted changes.
+if git -C "$SRC" rev-parse -q --verify 'v0.1.0^{commit}' >/dev/null 2>&1; then
+  NEXT=v$(git -C "$SRC" show HEAD:VERSION)
+  M=$T/mirror.git
+  git clone -q --bare "$SRC" "$M" && git -C "$M" tag -f "$NEXT" "$(git -C "$SRC" rev-parse HEAD)" >/dev/null
+  readme_user() { # readme_user NAME: v0.1.0 installed from a clone, customised
+    fresh_home "readme-$1"
+    git clone -q --branch v0.1.0 "file://$M" "$T/clone-$1" 2>/dev/null
+    run_in "$H" bash "$T/clone-$1/install.sh" --yes --no-bar --bind-toggle "SUPER + F8" >/dev/null 2>&1
+    printf '[general]\n# kept\nspeed = 1.4\n' >"$H/.config/sandevistan/config.toml"
+    cp "$H/.config/sandevistan/config.toml" "$T/readme-$1-config"
+  }
+  readme_kept() { # readme_kept LABEL NAME
+    check "$1: sdvctl version says ${NEXT#v}" "[[ \$(run_in '$H' '$H/.local/bin/sdvctl' version | head -1) == 'sandevistan ${NEXT#v}' ]]"
+    check "$1: config byte for byte" "cmp -s '$T/readme-$2-config' '$H/.config/sandevistan/config.toml'"
+    check "$1: custom shortcut and no-bar choice kept" "grep -q 'SUPER + F8' '$H/.config/hypr/bindings.lua' && ! grep -q putBarWidget '$T/log'"
+  }
+  readme_user kept-clone
+  : >"$T/log"
+  ( cd "$T/clone-kept-clone" && git fetch -q --tags && git checkout -q "$NEXT" && run_in "$H" ./install.sh --yes ) >"$T/out-readme-1" 2>&1
+  check "README, kept clone: git fetch --tags; git checkout; ./install.sh" "[[ \$? -eq 0 ]] || { cat '$T/out-readme-1'; false; }"
+  readme_kept "README, kept clone" kept-clone
+
+  readme_user no-clone
+  [[ $T/clone-no-clone == "$T"/clone-* ]] && rm -rf -- "$T/clone-no-clone"   # the user deleted it
+  : >"$T/log"
+  ( cd "$T" && git clone -q --branch "$NEXT" --depth 1 "file://$M" fresh-clone 2>/dev/null && cd fresh-clone && run_in "$H" ./install.sh --yes ) >"$T/out-readme-2" 2>&1
+  check "README, clone deleted: git clone --branch --depth 1; ./install.sh" "[[ \$? -eq 0 ]] || { cat '$T/out-readme-2'; false; }"
+  readme_kept "README, clone deleted" no-clone
 fi
 
 # --- 8. missing dependencies are detected up front -------------------------

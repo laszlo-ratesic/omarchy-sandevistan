@@ -7,6 +7,8 @@ configuration or behaviour; the release notes say how to migrate.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-11
+
 ### Fixed
 - CONTROL DECK closed itself as it opened, so `sdvctl panel`, the shortcut, the launcher
   and the bar's CONTROL DECK item seemed to do nothing ([#1]). Hyprland ends a focus
@@ -15,6 +17,15 @@ configuration or behaviour; the release notes say how to migrate.
   same keyboard focus for as long as its window exists, so nothing can end its grab
   that way: opening, reopening while it slides away, and rapid toggling all hold.
   Introduced late in the 0.1.0 cycle, after the hands-on acceptance test.
+- Updating by running a newer release's `install.sh` reapplied the defaults:
+  shortcuts you had turned off, removed or moved to other keys came back, and so did
+  the bar indicator, the launcher entry or the bundled themes if you had declined them.
+  The installer now keeps whatever the install it updates has. An option given on the
+  command line still wins, and the choices are recorded in `install.json`.
+
+### Changed
+- README: an **Updating** section, for people who kept their clone and for those who
+  didn't, with what is kept and how to recover.
 
 ### Added
 - `sdvctl doctor` checks CONTROL DECK on its own (`CONTROL DECK in the shell`); before,
@@ -74,3 +85,4 @@ configuration or behaviour; the release notes say how to migrate.
   coalescing, bundled-theme ownership, an installer sandbox, and CI with
   ShellCheck.
 [#1]: https://github.com/laszlo-ratesic/omarchy-sandevistan/issues/1
+[0.1.1]: https://github.com/laszlo-ratesic/omarchy-sandevistan/releases/tag/v0.1.1

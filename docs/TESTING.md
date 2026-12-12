@@ -84,11 +84,26 @@ switched to exclusive focus when its entrance ran. Commit e46095f (2026-12-09 16
 moved the entrance to after the config read, when the deck is already mapped, so every
 opening ended its own grab and closed.
 
-**Why the 2026-12-09 acceptance was correct.** The hands-on acceptance and all eight
-section screenshots (16:11–16:12) used the build before e46095f, whose entrance ran
-before the first map. That build still works today (15/15, below). e46095f was verified
-for reduced motion by its log line only; a frame capture from that check, kept in the
-project log, shows the deck absent 1.5 s after opening, which was missed.
+**Why the 2026-12-09 acceptance and the 2026-12-11 failures are both right.** Times
+are local (UTC−6) and come from commit dates and the project log.
+
+| time on 2026-12-09 | event |
+|---|---|
+| 16:06, 16:12 | CONTROL DECK committed (5ec0be9, 1e2eec1) and installed on the reference laptop |
+| 16:11–16:12 | the section screenshots are taken with that build |
+| 16:23:56 | the maintainer approves CONTROL DECK after using it by hand, and asks for a contrast and reduced-motion check |
+| 16:24:40 | the deck is still on screen 2 s after opening (gauge-motion check) |
+| 16:27:38 | e46095f, made for that check, moves the entrance to after the config read |
+| 16:26–16:28 | verified by its log line only; a frame capture kept in the project log shows the deck absent 1.5 s after opening, which was missed |
+| 16:31 | v0.1.0 installed; persistence not re-checked |
+
+The hands-on acceptance used the build before e46095f, and that build still works
+today (15/15, below). Every opening of v0.1.0 fails (0/15). So both observations are
+correct, and they were made on two different builds. Nothing in the evidence suggests
+that v0.1.0 worked for anyone afterwards. It is not known whether the deck was opened
+by hand between 16:31 and the release. A source review of Hyprland 0.57.2 makes the
+failure deterministic: it depends on the order of "mapped" and "exclusive focus",
+and e46095f fixed that order the wrong way round.
 
 | reference machine, live shell, `sdvctl panel open`, status after 1.2 s | stayed open |
 |---|---|
@@ -112,9 +127,29 @@ harness opens the deck in a fresh Quickshell process, which maps sooner than the
 shell, so it also fails the pre-e46095f build that works in practice: it is stricter
 than the shell, never looser.
 
-**Keyboard, nested compositor with the fix:** 2/3/4/1 select sections, Ctrl+PgDn and
-Ctrl+PgUp step through them, Esc closes. Tab traversal, the physical shortcut, the bar
-item and click-outside need a person: see the manual checklist in RELEASING.md.
+**Keyboard with the fix:**
+- In the nested compositor, 2/3/4/1 select sections, Ctrl+PgDn and Ctrl+PgUp step
+  through them, and Esc closes the deck.
+- On the reference laptop's live shell, Esc (sent with `wtype`) closed it 6/6.
+- Tab traversal, the physical shortcut, the bar item and click-outside need a person:
+  see the checklist below. No pointer-injection tool is installed, and the real
+  screen is not captured, for privacy.
+
+**Manual acceptance for 0.1.1** (maintainer, on the reference laptop, after
+installing the release candidate with `./install.sh`):
+1. Super + Shift + Ctrl + D opens the deck, and it stays open. Press it again and the
+   deck closes.
+2. Right-click the bar's mode icon, then choose CONTROL DECK: it opens and stays.
+3. Open it from the app launcher (Sandevistan Control Deck) and from Omarchy menu →
+   Setup → Sandevistan.
+4. Click outside the deck (on the desktop or a window): it slides away.
+5. Esc closes it. 1–4 switch sections. Tab moves between controls with a visible
+   focus ring, and Space activates the focused one.
+6. Open it, then close and reopen it quickly three times: it ends open, and only once.
+7. Run `omarchy-restart-shell`, then open the deck: it stays open.
+8. Switch to SANDEVISTAN, repeat 1, then switch back.
+9. `sdvctl version` says 0.1.1, and `sdvctl doctor` lists "CONTROL DECK in the shell"
+   as OK.
 
 ## Automated (`tests/run.sh`, CI)
 

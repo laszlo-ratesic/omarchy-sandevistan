@@ -120,10 +120,7 @@ It installs:
   --bind-deck "SUPER + SHIFT + CTRL + D"
 ```
 
-**Update:** `git pull && ./install.sh`. Your config is kept, and so is any change
-you made to a bundled theme. An update that adds shell-plugin files restarts the
-Omarchy shell once (about a second; windows and the session are untouched), and says
-so in its plan first.
+**Already installed?** See [Updating](#updating): no need to uninstall first.
 
 ### First steps
 
@@ -132,6 +129,58 @@ sdvctl preview stealth      # watch the transition; nothing changes
 sdvctl toggle               # the real thing. Or: Super + Ctrl + Alt + S
 sdvctl doctor               # what your machine supports
 ```
+
+## Updating
+
+`sdvctl version` shows what you have. New versions are listed on the
+[releases page](https://github.com/laszlo-ratesic/omarchy-sandevistan/releases).
+You never need to uninstall first: installing a newer release over your current one
+is the supported way to update.
+
+**Still have the folder you installed from?**
+
+```bash
+cd omarchy-sandevistan        # wherever you cloned it
+git fetch --tags
+git checkout v0.1.1           # git may mention a "detached HEAD": that's expected
+./install.sh
+```
+
+**Deleted it?** Get just that release:
+
+```bash
+git clone --branch v0.1.1 --depth 1 https://github.com/laszlo-ratesic/omarchy-sandevistan.git
+cd omarchy-sandevistan
+./install.sh
+```
+
+The installer shows its plan and asks before it changes anything. Then check:
+`sdvctl version` says `sandevistan 0.1.1`, and Super + Shift + Ctrl + D opens CONTROL DECK.
+
+**What an update keeps:**
+- your config, comments included: names, taglines, themes, refresh, power, motion,
+  sound and accessibility settings, and automatic switching;
+- any change you made to a bundled theme;
+- your shortcuts, including keys you chose and ones you turned off or removed;
+- whether you have the bar indicator, the launcher entry and the bundled themes.
+
+The Omarchy shell restarts once (about a second; your windows and session are
+untouched), and the plan says so first.
+
+**If something goes wrong:**
+- If the installer stops before its plan is confirmed, nothing has changed.
+- Every file it edits is backed up first, in
+  `~/.local/share/sandevistan/backups/<date-time>/`.
+- `sdvctl doctor` says what isn't working, and `sdvctl recover` re-applies the current
+  mode cleanly.
+- To go back to 0.1.0, run the same steps with `v0.1.0`. Your config is kept. The 0.1.0
+  installer doesn't remember earlier choices, so give it the same options you first
+  used (for example `./install.sh --no-bar`).
+- Still stuck? [Open an issue](https://github.com/laszlo-ratesic/omarchy-sandevistan/issues)
+  with the output of `sdvctl report`.
+
+Always install a release tag such as `v0.1.1`, not `main`: `main` can contain work
+that hasn't been released yet.
 
 ## CONTROL DECK
 

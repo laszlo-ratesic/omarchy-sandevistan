@@ -454,7 +454,7 @@ PanelWindow {
       // Serial along the spine.
       DeckText {
         pal: pp
-        text: "SDV-CD // " + (deckRoot.caps ? deckRoot.caps.version : "0.1.0") + " // " + (pp.hot ? "神経加速" : "光学迷彩")
+        text: "SDV-CD // " + (deckRoot.caps ? deckRoot.caps.version : "0.1.1") + " // " + (pp.hot ? "神経加速" : "光学迷彩")
         rotation: -90
         transformOrigin: Item.TopLeft
         x: 16; y: panel.height - 30

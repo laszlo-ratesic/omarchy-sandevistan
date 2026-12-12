@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 MODES = ("sandevistan", "stealth")
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 PLUGIN_ID = "sandevistan.core"
 
 # Tests point this at a fake tree holding sys/, proc/ and dev/.
