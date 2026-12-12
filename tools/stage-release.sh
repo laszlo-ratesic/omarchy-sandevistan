@@ -26,12 +26,6 @@ v=${tag#v}; name=sandevistan-$v
 cd "$(dirname "$0")/.."
 w=$(mktemp -d)
 trap '[[ -n $w && -d $w ]] && rm -rf -- "$w"' EXIT
-if [[ $mode == --live ]]; then
-  [[ $(gh release view "$tag" -R "$REPO" --json isDraft -q .isDraft) == false ]] || die "$tag is not published"
-  SDV_STAGE=github SDV_STAGE_VERSION=$v tests/install-sandbox.sh --stage-only
-  deck github
-  exit
-fi
 deck() { # deck FEED: the release through CONTROL DECK, if there is a session to nest in
   if [[ -n ${WAYLAND_DISPLAY:-} ]] && command -v Hyprland >/dev/null; then
     tests/deck-update-handoff.sh "$1" "$v"
@@ -39,6 +33,13 @@ deck() { # deck FEED: the release through CONTROL DECK, if there is a session to
     echo "CONTROL DECK handoff: SKIPPED (needs a Wayland session with Hyprland)"
   fi
 }
+# (defined before --live, which calls it: v0.2.0 shipped this after the call)
+if [[ $mode == --live ]]; then
+  [[ $(gh release view "$tag" -R "$REPO" --json isDraft -q .isDraft) == false ]] || die "$tag is not published"
+  SDV_STAGE=github SDV_STAGE_VERSION=$v tests/install-sandbox.sh --stage-only
+  deck github
+  exit
+fi
 [[ $(gh release view "$tag" -R "$REPO" --json isDraft -q .isDraft) == true ]] || die "$tag is not a draft"
 mkdir "$w/feed"
 gh release download "$tag" -R "$REPO" -D "$w/feed" -p "$name.tar.gz" -p "$name.SHA256SUMS" -p "$name.SHA256SUMS.sig" ||
