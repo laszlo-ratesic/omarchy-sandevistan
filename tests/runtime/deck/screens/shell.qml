@@ -47,7 +47,12 @@ ShellRoot {
   }
   Timer {
     id: confirmLater; interval: 600
-    onTriggered: { var up = find(deck.contentItem || deck, "deckUpdate"); if (up) up.confirming = true }
+    onTriggered: {
+      var root = deck.contentItem || deck
+      var up = find(root, "deckUpdate"), sys = find(root, "deckSystem")
+      if (up) up.confirming = true
+      if (up && sys) Qt.callLater(function() { sys.contentY = Math.max(0, up.y + up.implicitHeight - sys.height - 60) })
+    }
   }
   Timer { id: shoot; interval: 2200; onTriggered: { console.warn("SDV-SHOT: ready"); done.start() } }
   Timer { id: done; interval: 2500; onTriggered: Qt.quit() }

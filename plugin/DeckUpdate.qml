@@ -61,7 +61,7 @@ Column {
     height: 40
     color: "transparent"
     border.width: 1
-    readonly property color tone: su.d.updateError ? su.pal.bad : (su.available ? su.pal.primary : (su.chk ? su.pal.ok : su.pal.line2))
+    readonly property color tone: su.d.updateError ? su.pal.bad : (su.available ? su.pal.primary : ((su.chk || su.runState === "done") ? su.pal.ok : su.pal.line2))
     border.color: tone
     Rectangle { width: 4; height: parent.height; color: parent.tone }
     Accessible.role: Accessible.StaticText
@@ -77,7 +77,8 @@ Column {
         text: su.d.updateChecking ? "◇ ASKING GITHUB…"
           : su.d.updateError ? "✕ CHECK FAILED"
           : su.available ? "▲ UPDATE AVAILABLE · " + su.chk.installed + " → " + su.chk.latest
-          : su.chk ? "■ UP TO DATE" : "◇ NOT CHECKED"
+          : su.chk ? "■ UP TO DATE"
+          : su.runState === "done" ? "■ UPDATED · " + su.run.to : "◇ NOT CHECKED"
       }
       DeckText {
         id: availSub
@@ -85,8 +86,26 @@ Column {
         text: su.d.updateError ? su.d.updateError + " Nothing was changed."
           : su.available ? "Published " + String(su.chk.published || "").substring(0, 10) + ". Read the notes, then install when you're ready."
           : su.chk ? "Stable releases only; drafts and pre-releases are never offered."
+          : su.runState === "done" ? "Check again any time; nothing checks on its own."
           : "Asks GitHub's release list once, when you press the button. Nothing is sent about you or this machine."
       }
+    }
+  }
+
+  // Trust: which key a download must be signed with, from sdvctl's check.
+  Row {
+    visible: !!(su.chk && su.chk.keys && su.chk.keys.length)
+    spacing: 8
+    Rectangle {
+      width: 46; height: 16; color: "transparent"; border.width: 1; border.color: su.pal.ok
+      anchors.verticalCenter: parent.verticalCenter
+      DeckText { anchors.centerIn: parent; pal: su.pal; text: "TRUST"; color: su.pal.ok; font.pixelSize: 8; font.bold: true; font.letterSpacing: 1 }
+    }
+    DeckText {
+      anchors.verticalCenter: parent.verticalCenter
+      pal: su.pal; font.pixelSize: 9; color: su.pal.dim
+      text: su.chk && su.chk.keys && su.chk.keys.length
+        ? "installs only what is signed with release key " + String(su.chk.keys[0]).substring(0, 19) + "…" : ""
     }
   }
 
@@ -276,8 +295,8 @@ Column {
       DeckText {
         visible: su.runState === "done"
         pal: su.pal; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 9; color: su.pal.dim
-        text: su.comp && su.comp.consistent ? "✓ program, CLI, plugin and install record all report " + su.comp.program
-          : "checking the installed pieces…"
+        text: (su.comp && su.comp.consistent ? "✓ program, CLI, plugin and install record all report " + su.comp.program
+          : "checking the installed pieces…") + "\n✓ your config, themes, shortcuts and choices were kept"
       }
       Flow {
         width: parent.width

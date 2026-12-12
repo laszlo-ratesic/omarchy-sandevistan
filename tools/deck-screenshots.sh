@@ -19,26 +19,27 @@ cleanup() { [[ -n $HYPR_PID ]] && kill "$HYPR_PID" 2>/dev/null && wait "$HYPR_PI
 trap cleanup EXIT
 
 mkdir -p "$T/home/.local/bin" "$T/fx"
-cp tests/runtime/deck/status-issue-1.json tests/runtime/deck/caps-no-dgpu.json "$T/fx/"
+cp tests/runtime/deck/status-issue-1.json "$T/fx/"
+jq --arg v "$(cat VERSION)" '.version = $v' tests/runtime/deck/caps-no-dgpu.json >"$T/fx/caps-no-dgpu.json"
 env -i PATH="$PATH" HOME="$T/home" XDG_CONFIG_HOME="$T/x/c" XDG_STATE_HOME="$T/x/s" XDG_DATA_HOME="$T/x/d" \
   python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from sdv.cli import main; sys.exit(main(["config", "show", "--json"]))' \
   "$ROOT/lib" >"$T/fx/config.json"
 REL=https://github.com/laszlo-ratesic/omarchy-sandevistan/releases
-NOTES='# SANDEVISTAN v0.1.2\n\nA maintenance release.\n\n## Fixed\n- An example fix, as the notes on GitHub would describe it.\n\n## Upgrading\nsdvctl update, or CONTROL DECK → SYSTEM → Install.'
+NOTES='# SANDEVISTAN v0.2.1\n\nA maintenance release.\n\n## Fixed\n- An example fix, as the notes on GitHub would describe it.\n\n## Upgrading\nsdvctl update, or CONTROL DECK → SYSTEM → Install.'
 now=$(date +%s)
 fixtures() { # fixtures STATE: version.json check.json status.json
-  local s=$1 inst=0.1.1
-  [[ $s == done ]] && inst=0.1.2
+  local s=$1 inst=0.2.0
+  [[ $s == done ]] && inst=0.2.1
   printf '{"version":"%s","components":{"program":"%s","cli":"%s","plugin":"%s","record":"%s","consistent":true}}' $inst $inst $inst $inst $inst >"$T/fx/version.json"
   case $s in
-    done) printf '{"installed":"0.1.2","latest":"0.1.2","available":false,"signer":true,"checked":%s,"url":"%s/tag/v0.1.2","published":"2026-12-20T12:00:00Z","complete":true}' "$now" "$REL" ;;
+    done) printf '{"installed":"0.2.1","latest":"0.2.1","available":false,"signer":true,"keys":["SHA256:KUBdheBbeR88PElRaURJvmYsgyXTQaNzb1l2g3FlGVQ"],"checked":%s,"url":"%s/tag/v0.2.1","published":"2026-12-20T12:00:00Z","complete":true}' "$now" "$REL" ;;
     checkfailed) printf '{"error":{"code":"offline","message":"couldn'"'"'t reach GitHub (Temporary failure in name resolution); nothing was changed"}}' ;;
-    *) printf '{"installed":"0.1.1","latest":"0.1.2","available":true,"signer":true,"checked":%s,"url":"%s/tag/v0.1.2","published":"2026-12-20T12:00:00Z","complete":true,"notes":"%s"}' "$now" "$REL" "$NOTES" ;;
+    *) printf '{"installed":"0.2.0","latest":"0.2.1","available":true,"signer":true,"keys":["SHA256:KUBdheBbeR88PElRaURJvmYsgyXTQaNzb1l2g3FlGVQ"],"checked":%s,"url":"%s/tag/v0.2.1","published":"2026-12-20T12:00:00Z","complete":true,"notes":"%s"}' "$now" "$REL" "$NOTES" ;;
   esac >"$T/fx/check.json"
   case $s in
-    progress) printf '{"state":"verifying","from":"0.1.1","to":"0.1.2","url":"%s/tag/v0.1.2","message":"checking the signature and checksum","pid":1,"updated":%s}' "$REL" "$now" ;;
-    done) printf '{"state":"done","from":"0.1.1","to":"0.1.2","url":"%s/tag/v0.1.2","message":"updated to 0.1.2","verified":{"signature":"sandevistan-release","sha256":"3f1c9a0d5be27e4a8c61f0b9d2e7a4c5b8f1e0d9c2a7b6e5f4d3c2b1a0f9e8d7"},"finished":%s,"checked_versions":true}' "$REL" "$now" ;;
-    rolledback) printf '{"state":"rolled-back","from":"0.1.1","to":"0.1.2","url":"%s/tag/v0.1.2","message":"the installer stopped with exit code 1. 0.1.1 was put back and works as before.","verified":{"signature":"sandevistan-release","sha256":"3f1c9a0d5be27e4a8c61f0b9d2e7a4c5b8f1e0d9c2a7b6e5f4d3c2b1a0f9e8d7"},"finished":%s}' "$REL" "$now" ;;
+    progress) printf '{"state":"verifying","from":"0.2.0","to":"0.2.1","url":"%s/tag/v0.2.1","message":"checking the signature and checksum","pid":1,"updated":%s}' "$REL" "$now" ;;
+    done) printf '{"state":"done","from":"0.2.0","to":"0.2.1","url":"%s/tag/v0.2.1","message":"updated to 0.2.1","verified":{"signature":"sandevistan-release","sha256":"3f1c9a0d5be27e4a8c61f0b9d2e7a4c5b8f1e0d9c2a7b6e5f4d3c2b1a0f9e8d7"},"finished":%s,"checked_versions":true}' "$REL" "$now" ;;
+    rolledback) printf '{"state":"rolled-back","from":"0.2.0","to":"0.2.1","url":"%s/tag/v0.2.1","message":"the installer stopped with exit code 1. 0.2.0 was put back and works as before.","verified":{"signature":"sandevistan-release","sha256":"3f1c9a0d5be27e4a8c61f0b9d2e7a4c5b8f1e0d9c2a7b6e5f4d3c2b1a0f9e8d7"},"finished":%s}' "$REL" "$now" ;;
     *) echo '{"state":"none"}' ;;
   esac >"$T/fx/status.json"
 }
@@ -51,7 +52,7 @@ case "\$*" in
   "version --json") cat "$T/fx/version.json" ;;
   "update --check --json") sleep 0.3; cat "$T/fx/check.json" ;;
   "update --status --json") cat "$T/fx/status.json" ;;
-  "doctor --json") echo '{"version":"0.1.1","ok":true,"checks":[{"group":"integration","status":"ok","label":"CONTROL DECK in the shell","detail":"","help":""}]}' ;;
+  "doctor --json") echo '{"version":"0.2.0","ok":true,"checks":[{"group":"integration","status":"ok","label":"CONTROL DECK in the shell","detail":"","help":""}]}' ;;
   *) echo '[]' ;;
 esac
 EOF
