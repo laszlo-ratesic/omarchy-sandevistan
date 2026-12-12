@@ -24,6 +24,7 @@ The program keeps working without any of this: nothing else imports it.
 """
 from __future__ import annotations
 
+import base64
 import fcntl
 import hashlib
 import io
@@ -123,13 +124,30 @@ def components() -> dict:
 # ---------------------------------------------------------------------------
 # status file: how the deck (and a later sdvctl) learns what an update did
 
+STATUS_FIELDS = {"state": str, "from": str, "to": str, "message": str, "url": str, "log": str, "code": str,
+                 "snapshot": str, "pid": int, "updated": (int, float), "finished": (int, float),
+                 "checked_versions": bool, "verified": dict}
+
+
 def read_status() -> dict:
+    """The last update's record. The file is the user's own, so it is read as
+    data: unknown keys and wrong types are dropped, text is made inert."""
     try:
-        st = json.loads(STATUS_FILE.read_text())
-        if not isinstance(st, dict):
-            return {}
+        raw = json.loads(STATUS_FILE.read_text())
     except (OSError, ValueError):
         return {}
+    if not isinstance(raw, dict):
+        return {}
+    st = {}
+    for k, t in STATUS_FIELDS.items():
+        v = raw.get(k)
+        if isinstance(v, t) and not (t is int and isinstance(v, bool)):
+            st[k] = clean_text(v, 600) if isinstance(v, str) else v
+    if isinstance(st.get("verified"), dict):
+        ver = st["verified"]
+        st["verified"] = {k: clean_text(ver[k], 100) for k in ("signature", "sha256") if isinstance(ver.get(k), str)}
+    if "url" in st and not re.fullmatch(re.escape(RELEASES_URL) + r"/tag/v\d+\.\d+\.\d+", st["url"]):
+        del st["url"]
     if st.get("state") in ("downloading", "verifying", "installing", "checking-install", "rolling-back"):
         pid = st.get("pid")
         alive = isinstance(pid, int) and pid > 0 and Path(f"/proc/{pid}").exists()
@@ -241,7 +259,9 @@ def pick_latest(releases) -> dict | None:
     """The newest stable release that carries everything an update needs.
     Anything malformed is skipped, not trusted halfway."""
     if not isinstance(releases, list):
-        raise UpdateError("bad-metadata", "GitHub's release list wasn't a list")
+        msg = releases.get("message") if isinstance(releases, dict) else None
+        raise UpdateError("bad-metadata", "GitHub didn't return a release list"
+                          + (f" ({clean_text(msg, 120)})" if isinstance(msg, str) else "") + "; nothing was changed")
     best = None
     for r in releases:
         if not isinstance(r, dict) or r.get("draft") is not False or r.get("prerelease") is not False:
@@ -285,8 +305,9 @@ def check() -> dict:
     except ValueError:
         raise UpdateError("bad-metadata", "GitHub's release list wasn't valid JSON")
     latest = pick_latest(meta)
+    keys = trusted_keys()
     out = {"installed": cur, "latest": None, "available": False, "releases": RELEASES_URL,
-           "signer": signer_configured(), "checked": time.time()}
+           "signer": bool(keys), "keys": keys, "checked": time.time()}
     if latest:
         out.update(latest=latest["version"], notes=latest["notes"], url=latest["url"],
                    published=latest["published"], complete=latest["complete"])
@@ -299,16 +320,43 @@ def check() -> dict:
 # ---------------------------------------------------------------------------
 # verification
 
+SIGNER_LINE = re.compile(r'^' + re.escape(SIGNER) + r' namespaces="' + re.escape(NAMESPACE)
+                         + r'" (ssh-ed25519) ([A-Za-z0-9+/]{68})(?: [^\n]*)?$')
+
+
+def trusted_keys(path: Path = None) -> list[str]:
+    """The release keys in release-signers, as SHA256 fingerprints. Only lines of
+    exactly the expected shape count: this principal, restricted to this
+    namespace, Ed25519. Anything else in the file makes it untrusted as a whole,
+    so a malformed edit can't widen what is accepted."""
+    path = path or SIGNERS
+    try:
+        lines = path.read_text().splitlines()
+    except OSError:
+        return []
+    keys = []
+    for line in lines:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        m = SIGNER_LINE.match(line.strip())
+        if not m:
+            return []
+        try:
+            blob = base64.b64decode(m.group(2), validate=True)
+        except ValueError:
+            return []
+        keys.append("SHA256:" + base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("="))
+    return keys
+
+
 def signer_configured() -> bool:
-    txt = _read(SIGNERS) or ""
-    return any(l.strip() and not l.lstrip().startswith("#") for l in txt.splitlines())
+    return bool(trusted_keys())
 
 
 def verify_signature(sums: bytes, sig: bytes, signers: Path = None) -> None:
     signers = signers or SIGNERS
-    if not signers.is_file() or not any(l.strip() and not l.lstrip().startswith("#")
-                                         for l in signers.read_text().splitlines()):
-        raise UpdateError("no-signer", "this install has no release key to check updates against; "
+    if not trusted_keys(signers):
+        raise UpdateError("no-signer", "this install has no valid release key to check updates against; "
                           "update once by hand (README, Updating) to get one")
     if not shutil.which("ssh-keygen"):
         raise UpdateError("no-verifier", "ssh-keygen (openssh) is needed to verify the release signature")
@@ -342,32 +390,45 @@ def expected_hash(sums: bytes, name: str) -> str:
     return hit
 
 
-def safe_extract(archive: Path, dest: Path, top: str) -> Path:
+MAX_UNPACKED = 4 * MAX_ARCHIVE
+
+
+def safe_extract(archive, dest: Path, top: str) -> Path:
     """Extract only plain files and folders under `top`/, after checking every
-    entry first. Nothing is written if any entry is suspicious."""
+    entry first. Nothing is written if any entry is suspicious. `archive` is
+    the verified bytes themselves (or a path, in tests), so what is extracted
+    is exactly what was hashed. Limits are enforced while reading the index,
+    so a crafted archive can't make it decompress without bound first."""
     try:
-        tf = tarfile.open(archive, "r:gz")
+        tf = tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") if isinstance(archive, bytes) \
+            else tarfile.open(archive, "r:gz")
     except (tarfile.TarError, OSError, EOFError):
         raise UpdateError("bad-archive", "the archive can't be read")
     with tf:
+        members, total = [], 0
         try:
-            members = tf.getmembers()
+            while True:
+                m = tf.next()
+                if m is None:
+                    break
+                n = m.name
+                parts = n.split("/")
+                if (n.startswith("/") or "\\" in n or "\x00" in n or ".." in parts
+                        or parts[0] != top or not (m.isfile() or m.isdir())):
+                    raise UpdateError("bad-archive", f"unsafe entry in the archive: {n!r}; refused")
+                total += m.size
+                members.append(m)
+                if len(members) > MAX_MEMBERS or total > MAX_UNPACKED:
+                    raise UpdateError("bad-archive", "the archive is larger than any release; refused")
         except (tarfile.TarError, OSError, EOFError):
             raise UpdateError("bad-archive", "the archive is damaged")
-        if not members or len(members) > MAX_MEMBERS:
-            raise UpdateError("bad-archive", "the archive has an unexpected number of entries")
-        total = 0
-        for m in members:
-            n = m.name
-            parts = n.split("/")
-            if (n.startswith("/") or "\\" in n or "\x00" in n or ".." in parts
-                    or parts[0] != top or not (m.isfile() or m.isdir())):
-                raise UpdateError("bad-archive", f"unsafe entry in the archive: {n!r}; refused")
-            total += m.size
-        if total > 4 * MAX_ARCHIVE:
-            raise UpdateError("bad-archive", "the archive unpacks to more than expected")
+        if not members:
+            raise UpdateError("bad-archive", "the archive is empty")
         dest.mkdir(parents=True, exist_ok=True)
-        tf.extractall(dest, members=members, filter="data")
+        if hasattr(tarfile, "data_filter"):
+            tf.extractall(dest, members=members, filter="data")
+        else:  # Python < 3.11.4: the checks above already allow only plain files and folders
+            tf.extractall(dest, members=members)
     root = dest / top
     if not (root / "install.sh").is_file():
         raise UpdateError("bad-archive", "the archive has no installer")
@@ -421,12 +482,16 @@ def take_snapshot(version: str) -> Path:
             # Edited files may be symlinks into a dotfiles repo: keep the content.
             shutil.copy2(src, tmp / name)
             have[name] = str(src)
-    (tmp / "snapshot.json").write_text(json.dumps({"version": version, "taken": time.time(), "files": have}, indent=1))
-    # Only one snapshot is kept: the version before the latest update.
-    for old in ROLLBACK.iterdir():
-        if old.name != ".new":
-            shutil.rmtree(old, ignore_errors=True)
+    (tmp / "snapshot.json").write_text(json.dumps({"version": version, "taken": time.time(), "files": sorted(have)}, indent=1))
+    # Only one snapshot is kept: the version before the latest update. The new
+    # one is in place before the old one goes, so there is always one.
+    old = ROLLBACK / ".old"
+    if snap.exists():
+        os.replace(snap, old)
     os.replace(tmp, snap)
+    for p in ROLLBACK.iterdir():
+        if p != snap:
+            shutil.rmtree(p, ignore_errors=True)
     return snap
 
 
@@ -441,8 +506,9 @@ def restore_snapshot(snap: Path, user_files: bool) -> None:
     """Put the snapshot's program back. With user_files, also the edited user
     files (right after a failed install, when they can't have changed since);
     a later --rollback leaves them, since the marked blocks still work."""
-    meta = json.loads((snap / "snapshot.json").read_text())
     prog = snap / "program"
+    if not prog.is_dir() or not (prog / "VERSION").is_file():
+        raise UpdateError("bad-snapshot", f"the saved version in {snap} is incomplete; nothing was restored")
     for item in prog.iterdir():
         dst = DATA / item.name
         if dst.is_dir() and not dst.is_symlink():
@@ -454,10 +520,12 @@ def restore_snapshot(snap: Path, user_files: bool) -> None:
         else:
             shutil.copy2(item, dst, follow_symlinks=False)
     replaced_wholesale = {"plugin", "hypr-mode.lua", "sandevistan.service", "deck.desktop"}
-    for name, target in meta.get("files", {}).items():
+    # Targets come from this code, never from snapshot.json: a tampered
+    # snapshot can't direct a restore anywhere else.
+    for target, name in _snapshot_items():
         if name not in replaced_wholesale and not user_files:
             continue
-        src, dst = snap / name, Path(target)
+        src, dst = snap / name, target
         if src.is_dir():
             stage = dst.parent / f".{dst.name}.rollback"
             shutil.rmtree(stage, ignore_errors=True)
@@ -512,11 +580,13 @@ def prepare(rel: dict, say=print, phase=lambda p: None) -> tuple[Path, Path, str
     got = hashlib.sha256(archive).hexdigest()
     if got != want:
         raise UpdateError("bad-checksum", "the archive doesn't match its signed checksum; refused")
-    ap = work / names["archive"]
-    ap.write_bytes(archive)
-    src = safe_extract(ap, work / "src", f"sandevistan-{v}")
-    if _read(src / "VERSION") != v:
-        raise UpdateError("bad-archive", "the archive's VERSION doesn't match the release")
+    src = safe_extract(archive, work / "src", f"sandevistan-{v}")
+    try:
+        manifest_v = json.loads((src / "plugin/manifest.json").read_text()).get("version")
+    except (OSError, ValueError, AttributeError):
+        manifest_v = None
+    if _read(src / "VERSION") != v or manifest_v != v:
+        raise UpdateError("bad-archive", f"the signed archive is not version {v} inside; refused")
     say(f"verified: signed by the release key, sha256 {got[:16]}…")
     return work, src, got
 
@@ -532,7 +602,12 @@ def run_install(src: Path, frm: str, to: str, say=print, deck_was_up: bool = Fal
     """Snapshot, install, check; on any failure put the snapshot back."""
     extra = extra or {}
     write_status(state="installing", **{"from": frm}, to=to, **extra, message="saving the current version for rollback")
-    snap = take_snapshot(frm)
+    try:
+        snap = take_snapshot(frm)
+    except OSError as e:
+        write_status(state="failed", **{"from": frm}, to=to, **extra, finished=time.time(),
+                     message=f"couldn't save {frm} for rollback ({e.strerror}); nothing was changed")
+        raise UpdateError("snapshot", f"couldn't save {frm} for rollback ({e.strerror}); nothing was changed")
     say(f"saved {frm} for rollback ({snap})")
     write_status(state="installing", **{"from": frm}, to=to, **extra, snapshot=str(snap), message="running the installer")
     LOG.parent.mkdir(parents=True, exist_ok=True)

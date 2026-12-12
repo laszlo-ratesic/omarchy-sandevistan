@@ -110,6 +110,41 @@ check "real Omarchy commands unreachable" "! run_in '$T' bash -c 'command -v oma
 check "session tools are stubs" "[[ \$(run_in '$T' bash -c 'command -v hyprctl omarchy-theme-set systemctl busctl') == \"\$(printf '%s\\n' '$STUB/hyprctl' '$STUB/omarchy-theme-set' '$STUB/systemctl' '$STUB/busctl')\" ]]"
 check "privilege tools unreachable" "! run_in '$T' bash -c 'command -v sudo || command -v pkexec' >/dev/null"
 
+# --- staging: a real signed release, installed by the real updater ----------
+# tools/stage-release.sh runs only this part (--stage-only). SDV_STAGE is a
+# folder holding a signed draft's real assets (a local feed), or "github" for
+# the published release over HTTPS. The starting install is this checkout
+# labelled 0.0.1, so its updater and its release-signers (the production
+# key) are the ones that must accept the release.
+stage_check() {
+  local want=${SDV_STAGE_VERSION:?} base=$T/src-stage-base
+  fresh_home stage
+  mkdir -p "$base"
+  cp -R "$SRC"/{bin,lib,plugin,share,system,systemd,hypr,themes,install.sh,uninstall.sh,VERSION,README.md} "$base/"
+  echo 0.0.1 >"$base/VERSION"
+  jq '.version = "0.0.1"' "$SRC/plugin/manifest.json" >"$base/plugin/manifest.json"
+  run_in "$H" bash "$base/install.sh" --yes --bind-deck "SUPER + F12" >"$T/out-stage-0" 2>&1
+  printf '[general]\n# staged\nspeed = 1.4\n' >"$H/.config/sandevistan/config.toml"
+  cp "$H/.config/sandevistan/config.toml" "$T/stage-config"
+  local feed=()
+  [[ $SDV_STAGE == github ]] || feed=(SDV_UPDATE_FEED="$SDV_STAGE")
+  st() { run_in "$H" env "${feed[@]}" "$H/.local/bin/sdvctl" "$@"; }
+  echo "  - staging $want from ${SDV_STAGE/#$T/(temp)}; trusted keys: $(st update --check --json | jq -r '.keys | join(", ")')"
+  check "staged: $want is offered" "[[ \$(st update --check --json | jq -r '.latest + \" \" + (.available|tostring)') == '$want true' ]]"
+  st update --yes >"$T/out-stage-1" 2>&1
+  check "staged: the real signed release installs" "[[ \$? -eq 0 ]] || { cat '$T/out-stage-1'; false; }"
+  check "staged: verified by the production release key" "grep -q 'verified: signed by the release key' '$T/out-stage-1'"
+  check "staged: every piece reports $want" "[[ \$(st version --json | jq -r '.components | [.program,.cli,.plugin,.record,(.consistent|tostring)] | join(\" \")') == '$want $want $want $want true' ]]"
+  check "staged: config byte for byte, custom shortcut kept" "cmp -s '$T/stage-config' '$H/.config/sandevistan/config.toml' && grep -q 'SUPER + F12' '$H/.config/hypr/bindings.lua'"
+  check "staged: rollback returns to the starting install" "st update --rollback --yes >/dev/null 2>&1 && [[ \$(cat '$H/.local/share/sandevistan/VERSION') == 0.0.1 ]]"
+}
+if [[ ${1:-} == --stage-only ]]; then
+  [[ -n ${SDV_STAGE:-} ]] || { echo "--stage-only needs SDV_STAGE (see tools/stage-release.sh)" >&2; exit 2; }
+  stage_check
+  echo "$pass passed, $fail failed"
+  ((fail == 0)); exit
+fi
+
 # --- 1. dry run changes nothing --------------------------------------------
 fresh_home dry
 run_in "$H" bash "$SRC/install.sh" --dry-run >"$T/out" 2>&1
@@ -403,10 +438,11 @@ if command -v ssh-keygen >/dev/null; then
   cp -R "$SRC"/{bin,lib,plugin,share,system,systemd,hypr,themes,install.sh,uninstall.sh,VERSION,README.md} "$CAND/"
   printf 'sandevistan-release namespaces="sandevistan-release" %s\n' "$(cut -d' ' -f1-2 "$K.pub")" >"$CAND/share/release-signers"
   CUR=$(cat "$SRC/VERSION")
-  FEED=$T/feed
+  FEED=""
   mkrel() { # mkrel VERSION [hook]: build, sign and list a release in $FEED
-    local v=$1 hook=${2:-} d="$T/rel-$1"
-    rm -rf "$d" "$FEED"; mkdir -p "$d" "$FEED"
+    local v=$1 hook=${2:-} d
+    # Fresh directories for every release: nothing is ever cleared (AGENTS.md).
+    d=$(mktemp -d "$T/rel-$v.XXXXXX"); FEED=$(mktemp -d "$T/feed-$v.XXXXXX")
     cp -R "$CAND" "$d/sandevistan-$v"
     echo "$v" >"$d/sandevistan-$v/VERSION"
     jq --arg v "$v" '.version = $v' "$CAND/plugin/manifest.json" >"$d/sandevistan-$v/plugin/manifest.json"
@@ -504,7 +540,7 @@ PY
   sdv update --yes >"$T/out-upd-retry" 2>&1
   check "after an interruption, updating again works" "[[ \$? -eq 0 ]] && [[ \$(ver) == 0.9.6 ]]"
 
-  rm -rf "$FEED"; mkdir -p "$FEED"
+  FEED=$(mktemp -d "$T/feed-empty.XXXXXX")
   sdv update --check >"$T/out-upd-off" 2>&1
   check "no release list (offline, GitHub down): clean refusal, install untouched" "[[ \$? -ne 0 ]] && [[ \$(ver) == 0.9.6 ]] && [[ \$(sdv version) == 'sandevistan 0.9.6' ]]"
 else

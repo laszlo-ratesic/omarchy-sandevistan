@@ -261,6 +261,26 @@ class Extract(unittest.TestCase):
         with self.assertRaises(up.UpdateError):
             up.safe_extract(a, self.d / "out", self.TOP)
 
+    def test_extracts_from_the_verified_bytes(self):
+        a = self.d / "a.tar.gz"; make_tar(a, self.ok_entries())
+        root = up.safe_extract(a.read_bytes(), self.d / "out", self.TOP)
+        self.assertTrue((root / "VERSION").is_file())
+
+    def test_entry_count_limit_applies_while_reading(self):
+        a = self.d / "a.tar.gz"
+        make_tar(a, self.ok_entries() + [(f"{self.TOP}/f{i}", "file", b"") for i in range(20)])
+        with mock.patch.object(up, "MAX_MEMBERS", 10):
+            with self.assertRaises(up.UpdateError):
+                up.safe_extract(a.read_bytes(), self.d / "out", self.TOP)
+        self.assertFalse((self.d / "out").exists())
+
+    def test_declared_size_limit(self):
+        a = self.d / "a.tar.gz"
+        make_tar(a, self.ok_entries() + [(f"{self.TOP}/big", "file", b"x" * 5000)])
+        with mock.patch.object(up, "MAX_UNPACKED", 1000):
+            with self.assertRaises(up.UpdateError):
+                up.safe_extract(a.read_bytes(), self.d / "out", self.TOP)
+
     def test_corrupt_archive(self):
         a = self.d / "a.tar.gz"; a.write_bytes(b"\x1f\x8b\x08\x00garbage" * 20)
         with self.assertRaises(up.UpdateError) as c:
@@ -321,13 +341,15 @@ class Signed(unittest.TestCase):
             up.verify_signature(b"x", self.sign(b"x"), empty)
         self.assertEqual(c.exception.code, "no-signer")
 
-    def build(self, v="0.1.2", version_file=None, mutate=None):
+    def build(self, v="0.1.2", version_file=None, mutate=None, manifest=None):
         """A release in a local feed: archive, signed sums, metadata."""
         feed = self.d / f"feed-{v}-{id(mutate)}"; shutil.rmtree(feed, ignore_errors=True); feed.mkdir()
         top = f"sandevistan-{v}"
         arc = feed / f"{top}.tar.gz"
         make_tar(arc, [(top, "dir", None), (f"{top}/install.sh", "file", b"#!/bin/bash\n"),
-                       (f"{top}/VERSION", "file", (version_file or v).encode() + b"\n")])
+                       (f"{top}/VERSION", "file", (version_file or v).encode() + b"\n"),
+                       (f"{top}/plugin", "dir", None),
+                       (f"{top}/plugin/manifest.json", "file", json.dumps({"version": manifest or v}).encode())])
         sums = f"{hashlib.sha256(arc.read_bytes()).hexdigest()}  {top}.tar.gz\n".encode()
         (feed / f"{top}.SHA256SUMS").write_bytes(sums)
         (feed / f"{top}.SHA256SUMS.sig").write_bytes(self.sign(sums))
@@ -376,6 +398,41 @@ class Signed(unittest.TestCase):
         with self.assertRaises(up.UpdateError):
             self.prepare(*self.build(version_file="0.1.1"))
 
+    def test_plugin_version_inside_must_match(self):
+        with self.assertRaises(up.UpdateError):
+            self.prepare(*self.build(manifest="0.1.1"))
+
+    def test_older_signed_release_cannot_pose_as_newer(self):
+        # A genuinely signed 0.1.1 archive, renamed and listed as 0.1.2: the
+        # signed checksum file names 0.1.1, and the archive says 0.1.1 inside.
+        old_feed, _ = self.build(v="0.1.1")
+        feed = self.d / "replay"; shutil.rmtree(feed, ignore_errors=True); feed.mkdir()
+        shutil.copy(old_feed / "sandevistan-0.1.1.tar.gz", feed / "sandevistan-0.1.2.tar.gz")
+        shutil.copy(old_feed / "sandevistan-0.1.1.SHA256SUMS", feed / "sandevistan-0.1.2.SHA256SUMS")
+        shutil.copy(old_feed / "sandevistan-0.1.1.SHA256SUMS.sig", feed / "sandevistan-0.1.2.SHA256SUMS.sig")
+        r = release("v0.1.2")
+        for a in r["assets"]:
+            a["size"] = (feed / a["name"]).stat().st_size
+        with self.assertRaises(up.UpdateError) as c:
+            self.prepare(feed, up.pick_latest([r]))
+        self.assertEqual(c.exception.code, "bad-sums")
+
+    def test_signers_file_must_have_the_exact_shape(self):
+        pub = (self.d / "release.pub").read_text().split()
+        good = f'{up.SIGNER} namespaces="{up.NAMESPACE}" {pub[0]} {pub[1]}'
+        self.assertEqual(len(up.trusted_keys(self.signers)), 1)
+        self.assertTrue(up.trusted_keys(self.signers)[0].startswith("SHA256:"))
+        for bad in (f"{pub[0]} {pub[1]}",                                   # no principal
+                    f'{up.SIGNER} {pub[0]} {pub[1]}',                         # no namespace restriction
+                    f'* namespaces="{up.NAMESPACE}" {pub[0]} {pub[1]}',      # wildcard principal
+                    f'{up.SIGNER} namespaces="git" {pub[0]} {pub[1]}',       # other namespace
+                    f'{up.SIGNER} cert-authority,namespaces="{up.NAMESPACE}" {pub[0]} {pub[1]}',
+                    f'{up.SIGNER} namespaces="{up.NAMESPACE}" ssh-rsa AAAAB3NzaC1yc2E'):
+            f = self.d / "s"; f.write_text(good + "\n" + bad + "\n")
+            self.assertEqual(up.trusted_keys(f), [], bad)  # one bad line distrusts the file
+            with self.assertRaises(up.UpdateError):
+                up.verify_signature(b"x", self.sign(b"x"), f)
+
     def test_missing_asset(self):
         feed, rel = self.build()
         (feed / "sandevistan-0.1.2.SHA256SUMS.sig").unlink()
@@ -419,6 +476,15 @@ class LockAndStatus(unittest.TestCase):
     def test_running_install_is_not_called_interrupted(self):
         up.write_status(state="installing", to="0.1.2")
         self.assertEqual(up.read_status()["state"], "installing")
+
+    def test_tampered_status_is_read_as_data(self):
+        (self.d / "update.json").write_text(json.dumps({
+            "state": "done", "to": "0.1.2", "message": "ok\x1b[2J", "url": "https://evil.example/x",
+            "pid": True, "verified": {"sha256": 5, "signature": "x"}, "extra": "dropped"}))
+        st = up.read_status()
+        self.assertNotIn("url", st); self.assertNotIn("extra", st); self.assertNotIn("pid", st)
+        self.assertNotIn("\x1b", st["message"])
+        self.assertEqual(st["verified"], {"signature": "x"})
 
     def test_damaged_status_file(self):
         (self.d / "update.json").write_text("[1, 2")
@@ -466,6 +532,23 @@ class Snapshot(unittest.TestCase):
         up.restore_snapshot(snap, user_files=False)
         self.assertEqual(up.installed_version(), "0.1.1")
         self.assertEqual((self.conf / "hypr/bindings.lua").read_text(), "edited since")
+
+    def test_tampered_snapshot_cannot_redirect_a_restore(self):
+        snap = up.take_snapshot("0.1.1")
+        victim = self.d / "elsewhere.txt"; victim.write_text("untouched")
+        meta = json.loads((snap / "snapshot.json").read_text())
+        meta["files"] = {"bindings.lua": str(victim)}
+        (snap / "snapshot.json").write_text(json.dumps(meta))
+        up.restore_snapshot(snap, user_files=True)
+        self.assertEqual(victim.read_text(), "untouched")
+        self.assertEqual((self.conf / "hypr/bindings.lua").read_text(), "old binds")
+
+    def test_incomplete_snapshot_is_refused(self):
+        snap = up.take_snapshot("0.1.1")
+        (snap / "program/VERSION").unlink()
+        with self.assertRaises(up.UpdateError):
+            up.restore_snapshot(snap, user_files=True)
+        self.assertEqual(up.installed_version(), "0.1.1")
 
     def test_only_one_snapshot_kept(self):
         up.take_snapshot("0.1.0"); up.take_snapshot("0.1.1")
