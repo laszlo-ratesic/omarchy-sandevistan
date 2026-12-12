@@ -29,7 +29,7 @@ T=$(mktemp -d)
 HYPR_PID=""
 cleanup() {
   [[ -n $HYPR_PID ]] && kill "$HYPR_PID" 2>/dev/null && wait "$HYPR_PID" 2>/dev/null || true
-  rm -rf "$T"
+  [[ -n ${T:-} && -d $T && $T == "${TMPDIR:-/tmp}"/tmp.* ]] && rm -rf -- "$T"
 }
 trap cleanup EXIT
 
