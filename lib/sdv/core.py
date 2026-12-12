@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 MODES = ("sandevistan", "stealth")
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 PLUGIN_ID = "sandevistan.core"
 
 # Tests point this at a fake tree holding sys/, proc/ and dev/.
@@ -961,6 +961,12 @@ def overlay_available() -> bool:
     return shell_call("sandevistan", "phase", timeout=1.0) is not None
 
 
+def deck_available() -> bool:
+    """CONTROL DECK is a separate entry point of the plugin (DeckHost.qml): the
+    transition service answering doesn't mean the deck loaded (issue #1)."""
+    return shell_call("sandevistan-deck", "status", timeout=1.0) in ("open", "closed")
+
+
 def session_locked() -> bool:
     rc, _ = run(["pgrep", "-x", "-u", str(os.getuid()), "hyprlock"], timeout=2)
     if rc == 0:
@@ -1488,6 +1494,10 @@ def doctor_checks(cfg: dict | None = None, warnings: list[str] | None = None) ->
     add("integration", "ok" if ov else "fail", "transition overlay in the shell",
         "" if ov else f"plugin {PLUGIN_ID} not loaded: omarchy plugin enable {PLUGIN_ID}",
         "" if ov else "Mode switches still work, without the transition.")
+    dk = deck_available() if ov else False
+    add("integration", "ok" if dk else "fail", "CONTROL DECK in the shell",
+        "" if dk else ("plugin not loaded" if not ov else "the deck's entry point didn't answer: omarchy-restart-shell, then sdvctl doctor"),
+        "" if dk else "Everything else works; sdvctl and the bar's left/middle click still switch modes.")
     d = daemon_state()
     add("integration", "ok" if d == "active" else "fail", "sdvd daemon", d,
         "" if d == "active" else "Automatic switching on plug/unplug and resume needs it: "

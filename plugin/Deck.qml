@@ -62,13 +62,27 @@ PanelWindow {
   exclusionMode: ExclusionMode.Normal
   WlrLayershell.namespace: "sandevistan-deck"
   WlrLayershell.layer: WlrLayer.Overlay
-  WlrLayershell.keyboardFocus: shown ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+  // Keyboard focus is fixed for the window's whole life: this window exists
+  // only while the deck is open or sliding away. Hyprland ends any focus grab
+  // when a mapped layer turns Exclusive, so a deck that switched its keyboard
+  // focus while shown, or when reopened mid-exit, lost its grab and closed
+  // itself as it opened (issue #1; tests/deck-focus-grab.sh). The keyboard
+  // returns when the window is destroyed after its exit animation.
+  WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
   // A click anywhere outside the deck closes it, as Omarchy's own popups do.
+  // A grab the compositor clears within moments of opening was not a click:
+  // say so in the shell log, so a deck that closes itself is never silent.
+  property double grabbedAt: 0
   HyprlandFocusGrab {
     active: deckRoot.shown
     windows: [deckRoot]
-    onCleared: deckRoot.close()
+    onActiveChanged: if (active) deckRoot.grabbedAt = Date.now()
+    onCleared: {
+      var ms = Date.now() - deckRoot.grabbedAt
+      if (ms < 300) console.warn("sandevistan: CONTROL DECK's focus grab was cleared " + ms + " ms after opening, without a click; closing")
+      deckRoot.close()
+    }
   }
 
   // ------------------------------------------------------------- motion
@@ -440,7 +454,7 @@ PanelWindow {
       // Serial along the spine.
       DeckText {
         pal: pp
-        text: "SDV-CD // " + (deckRoot.caps ? deckRoot.caps.version : "0.1.0") + " // " + (pp.hot ? "神経加速" : "光学迷彩")
+        text: "SDV-CD // " + (deckRoot.caps ? deckRoot.caps.version : "0.1.1") + " // " + (pp.hot ? "神経加速" : "光学迷彩")
         rotation: -90
         transformOrigin: Item.TopLeft
         x: 16; y: panel.height - 30

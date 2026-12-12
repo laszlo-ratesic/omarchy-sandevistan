@@ -51,7 +51,7 @@ Item {
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         spacing: 10
-        DeckText { pal: hero.pal; text: "v" + (hero.deck.caps ? hero.deck.caps.version : "0.1.0"); color: hero.pal.dim; font.pixelSize: 10 }
+        DeckText { pal: hero.pal; text: "v" + (hero.deck.caps ? hero.deck.caps.version : "0.1.1"); color: hero.pal.dim; font.pixelSize: 10 }
         Rectangle {
           id: closeBtn
           width: 22; height: 16

@@ -19,6 +19,9 @@ especially welcome, even when everything works.
 
 ## Development
 
+Read [AGENTS.md](AGENTS.md) first: the rules for deleting files, reading test results
+and releasing apply to every change, whether a person or a coding agent makes it.
+
 ```bash
 ./install.sh          # installs your working copy; run again after each change
 tests/run.sh          # everything CI runs: syntax, privacy scan, unit tests, installer sandbox

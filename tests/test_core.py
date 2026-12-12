@@ -17,6 +17,20 @@ LIB = Path(__file__).resolve().parent.parent / "lib"
 sys.path.insert(0, str(LIB))
 
 
+_ENV_BEFORE = dict(os.environ)
+
+
+def tearDownModule():
+    # fresh() points the environment and sdv.core at a fake system; put both
+    # back so later test modules see the real environment (AGENTS.md).
+    os.environ.clear()
+    os.environ.update(_ENV_BEFORE)
+    import sdv.core
+    import sdv.cli
+    importlib.reload(sdv.core)
+    importlib.reload(sdv.cli)
+
+
 def fresh(root: Path):
     """Import sdv.core/cli against a fake system tree and private XDG dirs."""
     os.environ["SDV_ROOT"] = str(root / "sys-root")

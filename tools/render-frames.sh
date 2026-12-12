@@ -5,7 +5,9 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 mode=$1 old=$2 new=$3 out=$4 frames=$5
-mkdir -p "$out"; rm -f "$out/$mode"-*.png
+[[ $mode =~ ^(sandevistan|stealth)$ ]] || { echo "MODE must be sandevistan or stealth" >&2; exit 2; }
+[[ -n $out && ! -e $out ]] || { echo "OUTDIR must be a new directory (nothing is ever cleared)" >&2; exit 2; }
+mkdir -p "$out"
 log="$out/render-$mode.log"
 cmd="export MODE=$mode OLD=${old@Q} NEW=${new@Q} OUT=${out@Q} FRAMES=${frames@Q}; exec timeout 25 qs -p ${here@Q}/render --no-color >${log@Q} 2>&1"
 hyprctl dispatch "hl.dsp.exec_cmd($(jq -Rn --arg c "bash -c ${cmd@Q}" '$c'), { float = true, no_initial_focus = true })" >/dev/null

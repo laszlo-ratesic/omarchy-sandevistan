@@ -70,6 +70,88 @@ the shell's IPC, with screenshots of the real panel. Synthetic keyboard input wa
 3. Checked the log for `sdvd: resumed` and the switch results, and the journal for a
    real `PM: suspend entry`.
 
+## Issue #1: CONTROL DECK closes itself as it opens (fixed in 0.1.1)
+
+Reported on a ThinkPad T14s (Omarchy 4.6.1, 1920×1080 at ×1.333, Intel graphics, no
+dGPU). Reproduced, root-caused and fixed on 2026-12-11; not yet confirmed on the
+reporter's machine.
+
+**Cause.** Hyprland 0.57.2 ends any active focus grab when a layer surface that is
+already mapped switches to exclusive keyboard focus (`LayerSurface.cpp`, the
+`!WAS_KEYBOARD_EXCLUSIVE && KEYBOARD_EXCLUSIVE` branch calls `setGrab(nullptr)`); the
+same switch made as part of a layer's first map keeps a grab that includes it. The deck
+switched to exclusive focus when its entrance ran. Commit e46095f (2026-12-09 16:27)
+moved the entrance to after the config read, when the deck is already mapped, so every
+opening ended its own grab and closed.
+
+**Why the 2026-12-09 acceptance and the 2026-12-11 failures are both right.** Times
+are local (UTC−6) and come from commit dates and the project log.
+
+| time on 2026-12-09 | event |
+|---|---|
+| 16:06, 16:12 | CONTROL DECK committed (5ec0be9, 1e2eec1) and installed on the reference laptop |
+| 16:11–16:12 | the section screenshots are taken with that build |
+| 16:23:56 | the maintainer approves CONTROL DECK after using it by hand, and asks for a contrast and reduced-motion check |
+| 16:24:40 | the deck is still on screen 2 s after opening (gauge-motion check) |
+| 16:27:38 | e46095f, made for that check, moves the entrance to after the config read |
+| 16:26–16:28 | verified by its log line only; a frame capture kept in the project log shows the deck absent 1.5 s after opening, which was missed |
+| 16:31 | v0.1.0 installed; persistence not re-checked |
+
+The hands-on acceptance used the build before e46095f, and that build still works
+today (15/15, below). Every opening of v0.1.0 fails (0/15). So both observations are
+correct, and they were made on two different builds. Nothing in the evidence suggests
+that v0.1.0 worked for anyone afterwards. It is not known whether the deck was opened
+by hand between 16:31 and the release. A source review of Hyprland 0.57.2 makes the
+failure deterministic: it depends on the order of "mapped" and "exclusive focus",
+and e46095f fixed that order the wrong way round.
+
+| reference machine, live shell, `sdvctl panel open`, status after 1.2 s | stayed open |
+|---|---|
+| build before e46095f (the accepted one) | 15/15 |
+| v0.1.0 as released | **0/15** |
+| first candidate fix (focus follows "wanted") | 15/15, but reopening within ~100 ms of a close failed 12/12 |
+| final fix (keyboard focus fixed for the window's life) | 15/15; see the matrix below |
+
+**Final fix, reference machine** (2026-12-11, many windows open on the workspace):
+cold (first open the moment a restarted shell answers) 5/5; CLI 15/15; the shortcut's
+command 10/10; launcher entry (`gtk-launch`) 10/10; the shell's own toggle 10/10; open
+to a section 8/8; reopen 20, 80 and 150 ms after a close 24/24; 25 rapid toggles end
+with one deck, none after close; STEALTH, SANDEVISTAN and reduced motion in each:
+open 24/24, reopen mid-exit 18/18. Opens made while the shell restarts reach the
+outgoing shell and close with it; that is the restart, not the deck.
+
+**Runtime regression test** (`tests/deck-focus-grab.sh`, nested Hyprland, 1920×1080
+×1.333, the reporter's status JSON): v0.1.0 fails 10/10 (phase *open*), the first
+candidate fails 10/10 (phase *reopen during exit*), the final fix passes 20/20. The
+harness opens the deck in a fresh Quickshell process, which maps sooner than the real
+shell, so it also fails the pre-e46095f build that works in practice: it is stricter
+than the shell, never looser.
+
+**Keyboard with the fix:**
+- In the nested compositor, 2/3/4/1 select sections, Ctrl+PgDn and Ctrl+PgUp step
+  through them, and Esc closes the deck.
+- On the reference laptop's live shell, Esc (sent with `wtype`) closed it 6/6.
+- Tab traversal, the physical shortcut, the bar item and click-outside need a person:
+  see the checklist below. No pointer-injection tool is installed, and the real
+  screen is not captured, for privacy.
+
+**Manual acceptance for 0.1.1** (maintainer, on the reference laptop, after
+installing the release candidate with `./install.sh`). Record the commit it was run
+on: the installed files must match it (AGENTS.md, Releases and trust).
+1. Super + Shift + Ctrl + D opens the deck, and it stays open. Press it again and the
+   deck closes.
+2. Right-click the bar's mode icon, then choose CONTROL DECK: it opens and stays.
+3. Open it from the app launcher (Sandevistan Control Deck) and from Omarchy menu →
+   Setup → Sandevistan.
+4. Click outside the deck (on the desktop or a window): it slides away.
+5. Esc closes it. 1–4 switch sections. Tab moves between controls with a visible
+   focus ring, and Space activates the focused one.
+6. Open it, then close and reopen it quickly three times: it ends open, and only once.
+7. Run `omarchy-restart-shell`, then open the deck: it stays open.
+8. Switch to SANDEVISTAN, repeat 1, then switch back.
+9. `sdvctl version` says 0.1.1, and `sdvctl doctor` lists "CONTROL DECK in the shell"
+   as OK.
+
 ## Automated (`tests/run.sh`, CI)
 
 | suite | count | covers |
