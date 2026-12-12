@@ -136,7 +136,8 @@ than the shell, never looser.
   screen is not captured, for privacy.
 
 **Manual acceptance for 0.1.1** (maintainer, on the reference laptop, after
-installing the release candidate with `./install.sh`):
+installing the release candidate with `./install.sh`). Record the commit it was run
+on: the installed files must match it (AGENTS.md, Releases and trust).
 1. Super + Shift + Ctrl + D opens the deck, and it stays open. Press it again and the
    deck closes.
 2. Right-click the bar's mode icon, then choose CONTROL DECK: it opens and stays.

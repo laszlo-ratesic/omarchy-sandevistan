@@ -42,7 +42,29 @@ breaking it has already caused, or nearly caused, a real problem.
 
 ## Releases and trust
 
+Why these exist: on 2026-12-09 the maintainer accepted the CONTROL DECK on the
+working tree as it stood at 16:23. A commit four minutes later changed the deck's
+keyboard focus, and v0.1.0 shipped with that change and without a new acceptance
+test. The deck closed itself on open for every user (#1). The acceptance test was
+valid; it just wasn't tied to what shipped.
+
+- **Human acceptance names an exact commit SHA.** Record it in the pull request
+  ("accepted at `abc1234`, checklist in docs/TESTING.md"). A test of "the branch"
+  or "my install" doesn't count unless the installed files are shown to match that
+  commit.
+- **A later change to accepted behaviour needs a new acceptance test.** Code,
+  QML, installer and config changes count; documentation, tests and CI changes
+  don't, but say so in the pull request.
+- **The release is built from the accepted, approved commit**, and that is
+  checked: the merged `main` tree equals the candidate's tree, and the tag points at
+  it. Release archives are rebuilt and compared byte for byte (RELEASING.md).
+- **CI passes on the final release candidate itself**, the exact commit that is
+  tagged, not an earlier push.
+- **Tests covering a change pass before it is committed or pushed** (above).
+- **Release preparation never trusts a pipeline's exit status** (above): each
+  verification step checks its own tool's status.
+
 - **Nothing is published, tagged, merged or posted without the maintainer's
-  explicit approval** (see RELEASING.md once it exists, and docs/TESTING.md).
+  explicit approval** (see docs/TESTING.md, and RELEASING.md from 0.2.0).
 - **Never read, copy or handle a private signing key or its passphrase.** Signing
   is done by the maintainer, interactively, on their own machine.
