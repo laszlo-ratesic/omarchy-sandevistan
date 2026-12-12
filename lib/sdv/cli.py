@@ -684,13 +684,17 @@ def _update_rollback(a, up) -> int:
     if not a.yes and not _yes(f"Go back to {to}?"):
         print("not rolled back")
         return 1
-    up.write_status(state="rolling-back", **{"from": cur}, to=to, message=f"going back to {to}")
+    # "reverting"/"reverted": a rollback the person asked for. "rolling-back"/
+    # "rolled-back" mean an update failed and was undone, with from = the
+    # version kept; here from = the version left and to = the one returned to.
+    up.write_status(state="reverting", **{"from": cur}, to=to, message=f"going back to {to}")
     up.restore_snapshot(snap, user_files=False)
     if up.PLUGIN_DIR.exists():
         subprocess.run(["omarchy-restart-shell"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20, check=False)
     ok = up.installed_version() == to
-    up.write_status(state="rolled-back" if ok else "failed", **{"from": cur}, to=to,
-                    message=f"back on {to}" if ok else f"rollback to {to} didn't complete", finished=time.time())
+    up.write_status(state="reverted" if ok else "failed", **{"from": cur}, to=to,
+                    message=f"back on {to}, as you asked; {cur} was removed. `sdvctl update` offers the latest again."
+                    if ok else f"rollback to {to} didn't complete", finished=time.time())
     print(("✓ back on " if ok else "✕ rollback didn't complete: ") + str(to))
     return 0 if ok else 1
 

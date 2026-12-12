@@ -490,6 +490,7 @@ if command -v ssh-keygen >/dev/null; then
 
   sdv update --rollback --yes >"$T/out-upd-rb" 2>&1
   check "update --rollback: back on the earlier version, config untouched" "[[ \$? -eq 0 ]] && [[ \$(ver) == '$CUR' ]] && cmp -s '$T/upd-config' '$H/.config/sandevistan/config.toml' && [[ \$(jq -r .version '$H/.config/omarchy/plugins/sandevistan.core/manifest.json') == '$CUR' ]]"
+  check "update --rollback is recorded as a chosen rollback (reverted, to = $CUR), not a failure" "[[ \$(sdv update --status --json | jq -r '.state + \" \" + .to') == 'reverted $CUR' ]]"
 
   corrupt() { :; }
   mkrel 0.9.2

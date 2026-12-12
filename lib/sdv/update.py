@@ -148,7 +148,7 @@ def read_status() -> dict:
         st["verified"] = {k: clean_text(ver[k], 100) for k in ("signature", "sha256") if isinstance(ver.get(k), str)}
     if "url" in st and not re.fullmatch(re.escape(RELEASES_URL) + r"/tag/v\d+\.\d+\.\d+", st["url"]):
         del st["url"]
-    if st.get("state") in ("downloading", "verifying", "installing", "checking-install", "rolling-back"):
+    if st.get("state") in ("downloading", "verifying", "installing", "checking-install", "rolling-back", "reverting"):
         pid = st.get("pid")
         alive = isinstance(pid, int) and pid > 0 and Path(f"/proc/{pid}").exists()
         if not alive:

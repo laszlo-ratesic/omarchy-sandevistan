@@ -91,7 +91,9 @@ bytes they sign were built from the tagged commit.
   rollback point is moved into place before the old one is deleted, so one always
   exists.
 - **Rollback is explicit.** `sdvctl update --rollback` is the only way to an older
-  version, and it asks first. It restores the program and the files the installer
+  version, and it asks first. It is recorded as a rollback you chose ("reverted"),
+  not as a failed update, so CONTROL DECK and `sdvctl update --status` say *rolled
+  back to X*. It restores the program and the files the installer
   replaces wholesale. It leaves `bindings.lua`, `hyprland.lua` and the menu file as
   they are now, because their marked blocks work with either version.
 - **Local files are data.** `update.json` and the rollback point are yours and

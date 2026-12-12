@@ -20,8 +20,8 @@ Column {
   readonly property var stepNames: ["DOWNLOAD", "VERIFY", "INSTALL", "CHECK"]
   readonly property string runState: run ? String(run.state) : ""
   readonly property int step: steps.indexOf(runState)
-  readonly property bool working: d.updateStarting || step >= 0 || runState === "rolling-back"
-  readonly property bool finished: ["done", "rolled-back", "failed", "interrupted"].indexOf(runState) >= 0
+  readonly property bool working: d.updateStarting || step >= 0 || runState === "rolling-back" || runState === "reverting"
+  readonly property bool finished: ["done", "rolled-back", "reverted", "failed", "interrupted"].indexOf(runState) >= 0
   readonly property bool available: !!(chk && chk.available)
   property bool confirming: false
   onWorkingChanged: if (working) confirming = false
@@ -258,6 +258,7 @@ Column {
     DeckText {
       pal: su.pal; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 10; color: su.pal.text
       text: su.runState === "rolling-back" ? "Something failed; putting " + su.run.from + " back… " + (su.run.message || "")
+        : su.runState === "reverting" ? "Going back to " + su.run.to + "…"
         : (su.run && su.step >= 0 ? (su.run.from + " → " + su.run.to + " · " + su.run.message) : "starting…")
     }
   }
@@ -269,7 +270,9 @@ Column {
     height: res.implicitHeight + 24
     color: "transparent"
     border.width: 1
-    readonly property color tone: su.runState === "done" ? su.pal.ok : (su.runState === "interrupted" ? su.pal.warn : su.pal.bad)
+    // A rollback you asked for is neither a success to celebrate nor a failure.
+    readonly property color tone: su.runState === "done" ? su.pal.ok : su.runState === "reverted" ? su.pal.secondary
+      : (su.runState === "interrupted" ? su.pal.warn : su.pal.bad)
     border.color: tone
     Rectangle { width: 4; height: parent.height; color: parent.tone }
     Column {
@@ -281,6 +284,7 @@ Column {
         pal: su.pal; font.pixelSize: 12; font.bold: true; font.letterSpacing: 2; color: parent.parent.tone
         text: !su.run ? "" : su.runState === "done" ? "■ UPDATED TO " + su.run.to
           : su.runState === "rolled-back" ? "✕ UPDATE FAILED · " + su.run.from + " PUT BACK"
+          : su.runState === "reverted" ? "↶ ROLLED BACK TO " + su.run.to
           : su.runState === "interrupted" ? "▲ UPDATE INTERRUPTED" : "✕ UPDATE FAILED"
       }
       DeckText {
