@@ -41,7 +41,7 @@ ok "release notes docs/releases/$tag.md"
 if git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null; then die "$tag already exists on GitHub"; fi
 ok "$tag is not taken"
 prev=$(git describe --tags --abbrev=0 "$main" 2>/dev/null || true)
-if [[ -n $prev ]] && git log "$prev..$main" --format=%B | grep -Eiq '\b(close[sd]?|fix(e[sd])?|resolve[sd]?):? #[0-9]+'; then
+if [[ -n $prev ]] && grep -Eiq '\b(close[sd]?|fix(e[sd])?|resolve[sd]?):? #[0-9]+' < <(git log "$prev..$main" --format=%B); then
   echo "  ▲ a commit since $prev says 'fixes/closes/resolves #N': GitHub closed that issue when it reached main; reopen it if the reporter hasn't confirmed"
 fi
 echo "READY. The maintainer tags it:"

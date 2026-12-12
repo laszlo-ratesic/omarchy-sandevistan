@@ -250,7 +250,7 @@ check "update finished: done" "until_ok 240 bash -c '[[ \$(jq -r .state \"$H/.lo
 check "the shell restarted once (the harness's own, by pid)" "[[ \$(grep -c '^omarchy-restart-shell' '$T/log') -eq 1 && \$(cat '$T/qs.pid') != '$pid1' ]] && ! kill -0 '$pid1' 2>/dev/null"
 check "deck reopened by the update, on SYSTEM" "until_ok 30 state_is '.open and .built and .shown'"
 check "deck shows: updated to $WANT, every version $WANT" "until_ok 20 state_is '.run.state == \"done\" and .run.to == \"$WANT\" and .program == \"$WANT\" and .caps == \"$WANT\"'"
-shot done
+shot "done"
 check "every piece reports $WANT" "[[ \$(versions) == '$WANT $WANT $WANT $WANT true' ]]"
 check "status: verified by signature and sha256" "jq -e '.verified.signature == \"sandevistan-release\" and (.verified.sha256 | test(\"^[0-9a-f]{64}$\"))' '$H/.local/state/sandevistan/update.json' >/dev/null"
 check "config byte for byte, custom shortcut kept" "cmp -s '$T/config-before' '$H/.config/sandevistan/config.toml' && grep -q 'SUPER + F12' '$H/.config/hypr/bindings.lua'"
